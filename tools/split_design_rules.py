@@ -113,10 +113,6 @@ EDITS = (
     ("§1.9: no lab drawing sheet",
      "- [ ] A4 + PowerLab drawing sheet on every sheet;",
      "- [ ] A4 on every sheet;"),
-    ("§2.6: signal tracks on 2 oz",
-     "Signal tracks are 0.15 mm (the Default class); give a signal more",
-     "Signal tracks are 0.15 mm (the Default class) on 1 oz; on 2 oz they are 0.2 mm, with the "
-     "0.18 mm outer-layer floor kept for neck-downs at fine-pitch pins. Give a signal more"),
     ("§2.6: the kicad MCP sets Board Setup",
      "Put these values in **Board Setup** itself (File → Board Setup → Design Rules → "
      "Constraints and Net Classes), not only in a `.kicad_dru` rule, and check them there "

@@ -137,7 +137,7 @@ Report real bugs upstream too.
 - **`powerlab-pcb-design-rules`** is made from the lab's [PCB_DESIGN_RULES.md](https://github.com/odtu/Powerlab/blob/master/KiCAD/PCB_DESIGN_RULES.md) by `tools/split_design_rules.py` (#119), from its copy in `tools/lab_rules/`. Never edit the skill's files by hand: a test fails when they aren't what the script writes. The script applies the panel's edits (`EDITS`, each must match the lab's text exactly once):
   - it is renamed, with a `Source:` line under the title;
   - nothing lab-branded goes on other people's boards: the drawing-sheet template rule (§1.1, and its §1.9 checklist item) is removed, and §3.6 has no lab logo, website or QR code. Instead, every board gets the silkscreen text `Designed with PowerLab KiCad Assistant and Claude` (and its §3.7 checklist item);
-  - a few sentences name the kicad MCP tools (§2.6, §3.4), and §2.6 has the 2 oz signal width;
+  - a few sentences name the kicad MCP tools (§2.6, §3.4);
   - it has a §4 that points to `handbook/`.
 
   Then it splits the result at its `## N.` sections, so a session reads only what its task needs: `SKILL.md` keeps the intro, "How to apply", an index of which file to read for which task (generated from the headings) and §4; `schematic.md` is §1, `fab-and-drc.md` §2, `layout.md` §3. The § numbers stay the lab's, and joining the parts gives the edited file back (`tests/test_design_rules_split.py`). The lab's file stays one document.
