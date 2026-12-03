@@ -19744,7 +19744,7 @@ index c6ac305..11af25a 100644
      # Legacy IPC command handlers (explicit ipc_* commands)
  
 diff --git a/python/schemas/tool_schemas.py b/python/schemas/tool_schemas.py
-index e739f90..ea1ef9b 100644
+index e739f90..812d593 100644
 --- a/python/schemas/tool_schemas.py
 +++ b/python/schemas/tool_schemas.py
 @@ -405,6 +405,31 @@ BOARD_TOOLS = [
@@ -19820,7 +19820,18 @@ index e739f90..ea1ef9b 100644
              },
              "required": ["reference"],
          },
-@@ -1389,11 +1434,24 @@ ROUTING_TOOLS = [
+@@ -917,6 +962,10 @@ COMPONENT_TOOLS = [
+                     "type": "string",
+                     "description": "Alternative to padName - pad number",
+                 },
++                "pad": {  # PowerLab patch (#122): the TypeScript tool's own name for it
++                    "type": "string",
++                    "description": "Alternative to padName",
++                },
+             },
+             "required": ["reference"],
+         },
+@@ -1389,11 +1438,24 @@ ROUTING_TOOLS = [
      {
          "name": "route_trace",
          "title": "Route PCB Trace",
@@ -19847,7 +19858,7 @@ index e739f90..ea1ef9b 100644
                  "layer": {
                      "type": "string",
                      "description": "Layer to route on (e.g., F.Cu, B.Cu)",
-@@ -1401,22 +1459,55 @@ ROUTING_TOOLS = [
+@@ -1401,22 +1463,55 @@ ROUTING_TOOLS = [
                  },
                  "width": {
                      "type": "number",
@@ -19875,8 +19886,7 @@ index e739f90..ea1ef9b 100644
 +                    "description": "Default true; false keeps exact straight segments",
 +                },
 +                "maxChamfer": {"type": "number", "description": "Largest chamfer in mm (default 1)"},
-             },
--            "required": ["points", "width"],
++            },
 +            "required": [],
 +        },
 +    },
@@ -19902,12 +19912,13 @@ index e739f90..ea1ef9b 100644
 +                "viaSize": {"type": "number", "description": "Via diameter in mm (default: the board's)"},
 +                "viaDrill": {"type": "number", "description": "Via drill in mm (default: the board's)"},
 +                "snap45": {"type": "boolean", "description": "Default true; false keeps exact segments"},
-+            },
+             },
+-            "required": ["points", "width"],
 +            "required": ["fromRef", "fromPad", "toRef", "toPad"],
          },
      },
      {
-@@ -1558,6 +1649,61 @@ ROUTING_TOOLS = [
+@@ -1558,6 +1653,61 @@ ROUTING_TOOLS = [
              },
          },
      },
@@ -19969,7 +19980,7 @@ index e739f90..ea1ef9b 100644
      {
          "name": "add_gnd_stitching_vias",
          "title": "Add GND Stitching Vias",
-@@ -2090,31 +2236,66 @@ DESIGN_RULE_TOOLS = [
+@@ -2090,31 +2240,66 @@ DESIGN_RULE_TOOLS = [
      {
          "name": "set_design_rules",
          "title": "Set Design Rules",
@@ -20056,7 +20067,7 @@ index e739f90..ea1ef9b 100644
                  },
              },
          },
-@@ -2122,8 +2303,19 @@ DESIGN_RULE_TOOLS = [
+@@ -2122,8 +2307,19 @@ DESIGN_RULE_TOOLS = [
      {
          "name": "get_design_rules",
          "title": "Get Current Design Rules",
@@ -20078,7 +20089,7 @@ index e739f90..ea1ef9b 100644
      },
      {
          "name": "run_drc",
-@@ -2875,13 +3067,21 @@ SCHEMATIC_TOOLS = [
+@@ -2875,13 +3071,21 @@ SCHEMATIC_TOOLS = [
      {
          "name": "get_elements_in_region",
          "title": "Get Elements in Region",
@@ -20102,7 +20113,7 @@ index e739f90..ea1ef9b 100644
                  },
                  "x1": {
                      "type": "number",
-@@ -2900,7 +3100,7 @@ SCHEMATIC_TOOLS = [
+@@ -2900,7 +3104,7 @@ SCHEMATIC_TOOLS = [
                      "description": "Bottom Y coordinate of the region in mm",
                  },
              },
@@ -21537,7 +21548,7 @@ index 2738ebc..e982c9a 100644
  
        if (result.success) {
 diff --git a/src/tools/component.ts b/src/tools/component.ts
-index d3737bc..b227256 100644
+index d3737bc..605818d 100644
 --- a/src/tools/component.ts
 +++ b/src/tools/component.ts
 @@ -212,20 +212,27 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
@@ -21570,7 +21581,43 @@ index d3737bc..b227256 100644
        });
  
        return {
-@@ -803,6 +810,58 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
+@@ -561,10 +568,33 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
+     "Return the exact XY position of a specific pad on a PCB component. Use this before routing to get accurate start/end coordinates.",
+     {
+       reference: z.string().describe("Component reference designator (e.g., 'U1')"),
+-      pad: z.string().describe("Pad number or name (e.g., '1', 'A1')"),
++      // PowerLab patch (#122): Python reads pad, padName or padNumber, and its answer and
++      // JSON-RPC schema say padName, so Claude often sent that and only `pad` passed here.
++      pad: z
++        .union([z.string(), z.number()])
++        .optional()
++        .describe("Pad number or name (e.g., '1', 'A1'); padName or padNumber also work"),
++      padName: z.union([z.string(), z.number()]).optional().describe("Same as pad"),
++      padNumber: z.union([z.string(), z.number()]).optional().describe("Same as pad"),
+       unit: z.enum(["mm", "mil", "inch"]).optional().describe("Unit for coordinates (default: mm)"),
+     },
+-    async ({ reference, pad, unit }) => {
++    async ({ reference, pad: padArg, padName, padNumber, unit }) => {
++      const given = padArg ?? padName ?? padNumber;
++      if (given === undefined || String(given).trim() === "") {
++        return {
++          content: [
++            {
++              type: "text",
++              text: JSON.stringify({
++                success: false,
++                message: "Missing pad: give pad (e.g. '1' or 'A1') with reference",
++              }),
++            },
++          ],
++          isError: true,
++        };
++      }
++      const pad = String(given).trim();
+       logger.debug(`Getting pad position for ${reference} pad ${pad}`);
+       const result = await callKicadScript("get_pad_position", {
+         reference,
+@@ -803,6 +833,58 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
      },
    );
  
