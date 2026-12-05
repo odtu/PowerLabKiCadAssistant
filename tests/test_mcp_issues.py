@@ -1,4 +1,4 @@
-"""Fixes to the KiCad MCP server for issues #79, #80 and #81 (patches/kicad-mcp.patch).
+"""Fixes to the KiCad MCP server for issues #79, #80, #81 and #122 (patches/kicad-mcp.patch).
 
 Run with KiCad's Python, like the other tests:
 
@@ -233,6 +233,22 @@ class RegionShapeTests(unittest.TestCase):
             checked({"x0": 0, "y0": 0, "x1": 0.2, "y1": 5})
         self.assertIn("at least 0.5 mm", str(ctx.exception))
         self.assertIn("{x, y, width, height}", self.rb.ACCEPTED)
+
+
+class PadPositionArgsTests(unittest.TestCase):
+    """#122: get_pad_position refused padName, the name its Python side and answer use."""
+
+    def test_every_pad_name_passes_the_schema(self):
+        patch = patch_text()
+        # the TypeScript schema takes pad, padName or padNumber, as text or a number
+        self.assertIn('-      pad: z.string().describe("Pad number or name (e.g., \'1\', \'A1\')"),', patch)
+        self.assertIn('+      padName: z.union([z.string(), z.number()]).optional().describe("Same as pad"),', patch)
+        self.assertIn('+      padNumber: z.union([z.string(), z.number()]).optional().describe("Same as pad"),', patch)
+        self.assertIn("+      const given = padArg ?? padName ?? padNumber;", patch)
+        # no pad at all gets a message saying what's missing, not a validation error
+        self.assertIn("Missing pad: give pad (e.g. '1' or 'A1') with reference", patch)
+        # the JSON-RPC schema lists pad too
+        self.assertIn('+                "pad": {  # PowerLab patch (#122)', patch)
 
 
 if __name__ == "__main__":

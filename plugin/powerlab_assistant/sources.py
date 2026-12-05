@@ -36,12 +36,18 @@ RESTART_HINT = ("This KiCad was started while another KiCad was open, so KiCad g
                 "their own connection.")
 
 
-def unreachable_hint(processes, shared_by=0):
+BUSY_HINT = ("KiCad didn't answer for several seconds. It is probably busy: a dialog is open, "
+             "it is saving or filling zones, or a tool is running. Close any dialog in KiCad, "
+             "wait a moment, then send again.")
+
+
+def unreachable_hint(processes, shared_by=0, answered=False):
     """Why KiCad's API may not answer, from [(pid, has_visible_window)] of kicad.exe (issue #7).
 
     A KiCad that got stuck while closing keeps running without a window and holds KiCad's
     API connection, so the KiCad the user is working in can't open its own. shared_by: another
-    KiCad holding the connection this one should have had (see instances.py)."""
+    KiCad holding the connection this one should have had (see instances.py). answered: this
+    KiCad's API has answered the panel before, so it is on and KiCad is only busy (#124)."""
     if shared_by and any(pid == shared_by and visible for pid, visible in processes):
         return RESTART_HINT
     stale = [pid for pid, visible in processes if not visible]
@@ -53,11 +59,13 @@ def unreachable_hint(processes, shared_by=0):
                 f"connection. End it in {where}, then restart KiCad.")
     if not processes:
         return "KiCad isn't running. Start KiCad and open the schematic or the board, then try again."
+    if answered:
+        return BUSY_HINT
     return ("Can't reach KiCad. Turn on Preferences > Plugins > Enable KiCad API, then restart "
             "KiCad and reopen the panel.")
 
 
-def unreachable_chip(processes, shared_by=0):
+def unreachable_chip(processes, shared_by=0, answered=False):
     """The same diagnosis as unreachable_hint, short enough for the status chip."""
     if shared_by and any(pid == shared_by and visible for pid, visible in processes):
         return "Not connected: restart this KiCad (it started while another KiCad was open)"
@@ -66,6 +74,8 @@ def unreachable_chip(processes, shared_by=0):
         return f"Not connected: a stuck background KiCad (process {stale[0]}) is blocking it"
     if not processes:
         return "Not connected: KiCad isn't running"
+    if answered:
+        return "KiCad is busy (not answering right now)"
     return "Not connected to KiCad (is its API server on?)"
 
 
@@ -234,6 +244,7 @@ class KiCadSource:
         self.socket = None  # its API's ipc:// address, None while it has none
         self.token = None  # first connect: the token KiCad put in the launch environment
         self.down_until = 0.0
+        self.answered = False  # KiCad's API has answered this panel at least once
         # On macOS the panel polls KiCad off the GUI thread; one call on the connection at a time.
         self.lock = threading.RLock()
         self.connect()
@@ -278,19 +289,28 @@ class KiCadSource:
         if time.time() < self.down_until:
             raise ConnectionError("KiCad is not reachable")
         try:
-            return fn(self.connected())
+            result = fn(self.connected())
         except ApiError:
+            self.answered = True  # KiCad's own error is still an answer
             raise
         except Exception:
             self.token = ""
             self.connect()
             try:
-                return fn(self.connected())
+                result = fn(self.connected())
             except ApiError:
+                self.answered = True
                 raise
             except Exception:
                 self.down_until = time.time() + 5
                 raise
+        self.answered = True
+        return result
+
+    def retry_now(self):
+        """Ask KiCad again on the next call, even within the few seconds a failed call marks
+        it down for: a send must not fail on a background poll that timed out (#124)."""
+        self.down_until = 0.0
 
     def connected(self):
         if self.kicad is None:
@@ -611,10 +631,12 @@ class KiCadSource:
         return instances.shared_holder(self.pid, kicad_window.pipe_names(), kicad_window.pipe_server)
 
     def unreachable_reason(self):
-        return unreachable_hint(kicad_window.kicad_processes(), self.shared_by())
+        return unreachable_hint(kicad_window.kicad_processes(), self.shared_by(),
+                                getattr(self, "answered", False))
 
     def unreachable_status(self):
-        return unreachable_chip(kicad_window.kicad_processes(), self.shared_by())
+        return unreachable_chip(kicad_window.kicad_processes(), self.shared_by(),
+                                getattr(self, "answered", False))
 
     def window_access(self):
         """Why the editor windows can't be driven ("" when they can): on macOS, a missing
