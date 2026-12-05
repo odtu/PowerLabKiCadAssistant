@@ -237,5 +237,6 @@
  "Sonnet": "Sonnet",
  "Haiku": "Haiku",
  "Fable": "Fable",
- "Keep the panel above other windows": "让面板保持在其他窗口之上"
+ "Keep the panel above other windows": "让面板保持在其他窗口之上",
+ "KiCad isn't answering right now. Sending as soon as it does…": "KiCad 暂时没有响应。一旦响应就会发送…"
 }

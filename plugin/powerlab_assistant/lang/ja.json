@@ -237,5 +237,6 @@
  "Sonnet": "Sonnet",
  "Haiku": "Haiku",
  "Fable": "Fable",
- "Keep the panel above other windows": "パネルを他のウィンドウより手前に表示"
+ "Keep the panel above other windows": "パネルを他のウィンドウより手前に表示",
+ "KiCad isn't answering right now. Sending as soon as it does…": "KiCad が今応答していません。応答があり次第送信します…"
 }
