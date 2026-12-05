@@ -461,9 +461,10 @@ class ChatHistoryTests(unittest.TestCase):
                 return real(panel, text, files)
             panel.started_with.append((text, files, snap))
         panel.launch = launch
-        saved = panel_mod.wx.CallLater
-        panel_mod.wx.CallLater = lambda ms, fn, *args: fn(*args)
-        self.addCleanup(setattr, panel_mod.wx, "CallLater", saved)
+        # create: on Linux CI wx is a stand-in without CallLater.
+        later = mock.patch.object(panel_mod.wx, "CallLater", lambda ms, fn, *args: fn(*args), create=True)
+        later.start()
+        self.addCleanup(later.stop)
         return panel, panel_mod
 
     def test_send_waits_for_a_busy_kicad(self):
