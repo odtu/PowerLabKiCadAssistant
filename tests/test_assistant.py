@@ -12,6 +12,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import types
 import unittest
@@ -124,6 +125,40 @@ class UnreachableHintTests(unittest.TestCase):
 
     def test_no_kicad_running(self):
         self.assertIn("isn't running", sources.unreachable_hint([]))
+
+    def test_api_that_answered_before_is_only_busy(self):
+        # #124: the API had worked all session; a moment's timeout isn't a setup problem.
+        hint = sources.unreachable_hint([(28252, True)], answered=True)
+        self.assertEqual(hint, sources.BUSY_HINT)
+        self.assertNotIn("Enable KiCad API", hint)
+        self.assertIn("busy", sources.unreachable_chip([(28252, True)], answered=True))
+        # KiCad closed since, or a stuck background one, still say so.
+        self.assertIn("isn't running", sources.unreachable_hint([], answered=True))
+        with mock.patch.object(config, "IS_MAC", False):
+            self.assertIn("11884", sources.unreachable_hint([(11884, False), (28252, True)], answered=True))
+
+    def test_source_remembers_an_answer_and_retries_on_send(self):
+        try:
+            from kipy.errors import ApiError  # noqa: F401  (KiCad's Python)
+        except ImportError as exc:
+            self.skipTest(f"needs kipy: {exc}")
+        source = sources.KiCadSource.__new__(sources.KiCadSource)
+        source.lock, source.down_until, source.token = threading.RLock(), 0.0, None
+        source.answered, source.connect = False, lambda: None
+        source.kicad = types.SimpleNamespace()
+
+        def timeout(kicad):
+            raise ConnectionError("timed out")  # what kipy raises when KiCad doesn't reply in time
+
+        with self.assertRaises(ConnectionError):
+            source.call(timeout)
+        self.assertFalse(source.answered)
+        self.assertGreater(source.down_until, time.time())  # background polls fail fast now
+        with self.assertRaises(ConnectionError):
+            source.call(lambda k: "ok")  # still marked down
+        source.retry_now()  # a send asks KiCad again anyway
+        self.assertEqual(source.call(lambda k: "ok"), "ok")
+        self.assertTrue(source.answered)
 
     def test_status_chip_names_the_blocking_process(self):
         self.assertIn("11884", sources.unreachable_chip([(11884, False), (5976, True)]))
@@ -402,6 +437,55 @@ class ChatHistoryTests(unittest.TestCase):
         panel.SetTitle = lambda title: setattr(panel, "title", title)
         return panel
 
+    def kicad_wait_panel(self, answers):
+        """A fake panel whose snapshots come from answers (None: KiCad didn't answer), with
+        wx.CallLater run at once and the final launch recorded."""
+        from powerlab_assistant import panel as panel_mod
+        panel = self.fake_panel()
+        for name in ("kicad_snapshot", "wait_for_kicad", "problem"):
+            setattr(type(panel), name, getattr(panel_mod.ClaudePanel, name))
+        panel.problems, panel.sending, panel.safe = {}, False, lambda fn, *a: fn(*a)
+        panel.retries = 0
+
+        def retry_now():
+            panel.retries += 1
+
+        panel.source = types.SimpleNamespace(editor="pcb", retry_now=retry_now,
+                                             unreachable_reason=lambda: "busy hint")
+        panel.snapshot = lambda: answers.pop(0) if answers else None
+        panel.started_with = []
+        real = panel_mod.ClaudePanel.launch
+
+        def launch(text, files=None, snap=None):
+            if snap is None:
+                return real(panel, text, files)
+            panel.started_with.append((text, files, snap))
+        panel.launch = launch
+        saved = panel_mod.wx.CallLater
+        panel_mod.wx.CallLater = lambda ms, fn, *args: fn(*args)
+        self.addCleanup(setattr, panel_mod.wx, "CallLater", saved)
+        return panel, panel_mod
+
+    def test_send_waits_for_a_busy_kicad(self):
+        # #124: one timeout used to fail the send with "Enable KiCad API".
+        snap = types.SimpleNamespace(cwd=self.project)
+        panel, _ = self.kicad_wait_panel([None, None, snap])
+        panel.launch("Route it")
+        self.assertEqual(panel.started_with, [("Route it", None, snap)])
+        self.assertEqual(panel.retries, 3)  # every try asks KiCad, past a poll's "down" mark
+        self.assertNotIn("error", [e.get("level") for e in panel.emitted])
+        self.assertIn("Sending as soon as it does", panel.emitted[0]["text"])
+
+    def test_send_gives_up_after_the_wait(self):
+        panel, panel_mod = self.kicad_wait_panel([])
+        with mock.patch.object(panel_mod, "KICAD_WAIT", 0):
+            panel.launch("Route it")
+        self.assertEqual(panel.started_with, [])
+        self.assertFalse(panel.sending)  # the next send isn't blocked
+        self.assertEqual(panel.emitted[-1]["level"], "error")
+        self.assertEqual(panel.emitted[-1]["text"], "busy hint")
+        self.assertEqual(list(panel.problems.values())[0]["kind"], "kicad not reachable")
+
     def test_board_saved_by_kicad_is_not_reported_as_changed_on_disk(self):
         """KiCad saving the board itself (or reloading it after a live-via-file edit) isn't a
         reason to ask for File → Revert; a write KiCad didn't see still is."""
@@ -521,7 +605,7 @@ class ChatHistoryTests(unittest.TestCase):
             return Proc()
 
         snap = types.SimpleNamespace(cwd=self.project, context="ctx", state="", watch=[])
-        for name in ("launch", "emit_attached", "api_env"):
+        for name in ("launch", "kicad_snapshot", "emit_attached", "api_env"):
             setattr(type(second), name, getattr(panel_mod.ClaudePanel, name))
         second.snapshot, second.read_stream = lambda: snap, None
         second.sending, second.attached, second.summaries = False, [], False

@@ -182,6 +182,7 @@
  "Report": "Report",
  "Finish signing in to GitHub in the console window, then press Check again.": "Finish signing in to GitHub in the console window, then press Check again.",
  "Opening the pull request… (forking and uploading can take a minute)": "Opening the pull request… (forking and uploading can take a minute)",
+ "KiCad isn't answering right now. Sending as soon as it does…": "KiCad isn't answering right now. Sending as soon as it does…",
  "Reload (drops unsaved edits)": "Reload (drops unsaved edits)",
  "Your last chat on this project. To save tokens, your next message continues it with only your last prompts and the project. Press + for a new chat.": "Your last chat on this project. To save tokens, your next message continues it with only your last prompts and the project. Press + for a new chat.",
  "That file is no longer there.": "That file is no longer there.",

@@ -299,6 +299,11 @@ PANEL_NOTE = platform_note(PANEL_NOTE)
 # runs off the GUI thread there. Windows keeps its (fast, Win32) poll on the GUI thread.
 POLL_IN_BACKGROUND = config.IS_MAC
 
+# A send that finds KiCad not answering asks again for this long (seconds) before it gives up:
+# KiCad is often only busy for a moment (saving, filling zones, a dialog), #124.
+KICAD_WAIT = 8
+KICAD_WAIT_STEP_MS = 500
+
 DEFAULT_MODEL = "opus"
 DEFAULT_EFFORT = "high"  # --effort; settings.json "efforts" (per model) or "effort" overrides
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -1317,17 +1322,46 @@ class ClaudePanel(wx.Frame):
 
             capture(self.GetHandle(), lambda: self.safe(done))
 
-    def launch(self, text, files=None):
-        """Start Claude on a message. files is given only when resending (see finished)."""
+    def kicad_snapshot(self):
+        """The snapshot for a send. Asks KiCad itself, even if a background poll found it
+        down a moment ago (#124)."""
+        retry = getattr(self.source, "retry_now", None)
+        if retry:
+            retry()
+        return self.snapshot()
+
+    def wait_for_kicad(self, text, files):
+        """KiCad didn't answer the send (#124). Ask again for up to KICAD_WAIT seconds, then
+        start Claude, or say why KiCad can't be reached. Further sends wait meanwhile."""
+        self.sending = True
+        deadline = time.time() + KICAD_WAIT
+        self.emit("note", level="info", text="KiCad isn't answering right now. Sending as soon as it does…")
+
+        def again():
+            snap = self.kicad_snapshot()
+            if snap is not None:
+                self.launch(text, files, snap)
+            elif time.time() < deadline:
+                wx.CallLater(KICAD_WAIT_STEP_MS, self.safe, again)
+            else:
+                self.sending = False
+                reason = getattr(self.source, "unreachable_reason", None)
+                self.problem("error", reason() if reason else (
+                    "Can't reach KiCad. Turn on Preferences → Plugins → Enable KiCad API, "
+                    "then reopen the panel."), "kicad not reachable")
+
+        wx.CallLater(KICAD_WAIT_STEP_MS, self.safe, again)
+
+    def launch(self, text, files=None, snap=None):
+        """Start Claude on a message. files is given only when resending (see finished); snap
+        when wait_for_kicad already has KiCad's answer."""
+        if snap is None:
+            snap = self.kicad_snapshot()
+        if snap is None:
+            self.wait_for_kicad(text, files)
+            return
         self.sending = False
         self.stale_session = False
-        snap = self.snapshot()
-        if snap is None:
-            reason = getattr(self.source, "unreachable_reason", None)
-            text = reason() if reason else ("Can't reach KiCad. Turn on Preferences → Plugins → "
-                                            "Enable KiCad API, then reopen the panel.")
-            self.problem("error", text, "kicad not reachable")
-            return
         if snap.cwd != self.chat_cwd:
             self.open_chat(snap.cwd)
         resend = files is not None
