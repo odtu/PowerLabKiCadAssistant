@@ -170,7 +170,7 @@ To remove it later, run `/bin/bash uninstall.sh`.
 
 ### Install on Linux
 
-Linux support is new. It was tested with KiCad 10.0.7 on openSUSE with Python 3.13, on X11; the other distributions' package names below are untested.
+Linux support is new. It was tested with KiCad 10.0.7 on openSUSE with Python 3.13, on X11 and in a KDE Wayland session; the other distributions' package names below are untested.
 
 1. Install KiCad 10 from your distribution or [kicad.org](https://www.kicad.org/download/linux/), start it once and quit it, so it writes its settings. The **Flatpak** KiCad isn't supported: its sandbox keeps the panel from working.
 2. Install Git, Node.js 18 or newer with npm, and the system Python's packages for the panel:
