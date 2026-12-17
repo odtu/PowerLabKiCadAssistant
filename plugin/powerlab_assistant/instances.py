@@ -11,7 +11,7 @@ import os
 import sys
 import tempfile
 
-# KiCad puts its socket in the temp folder, but in /tmp on macOS (a Unix socket's path may
+# KiCad puts its socket in the temp folder (also on Linux), but in /tmp on macOS (a Unix socket's path may
 # be at most 104 bytes there, and $TMPDIR is long).
 SOCKET_DIR = "/tmp/kicad" if sys.platform == "darwin" else os.path.join(tempfile.gettempdir(), "kicad")
 SHARED = os.path.join(SOCKET_DIR, "api.sock")

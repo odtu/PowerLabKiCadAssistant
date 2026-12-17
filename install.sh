@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs PowerLab KiCad Assistant (KiCad 10, macOS). The macOS twin of install.ps1.
+# Installs PowerLab KiCad Assistant (KiCad 10, macOS and Linux). The twin of install.ps1.
 #
 # Asks before every change. Installs nothing that sends your project data to METU Power
 # Lab. Your Claude and GitHub logins stay on this computer.
@@ -9,10 +9,10 @@
 #   2. Claude Code (official installer) if missing.
 #   3. KiCad MCP server (mixelpixx/KiCAD-MCP-Server, the version install.ps1 pins) and
 #      its Python packages in KiCad's own Python (plus NumPy, which KiCad for macOS
-#      lacks); numba for the PowerLab router in a folder of its own (pinned wheels).
-#   4. The panel plugins into your KiCad 10 documents folder.
+#      lacks); on Linux in a venv on the system's Python, which is left alone; numba for the PowerLab router in a folder of its own (pinned wheels).
+#   4. The panel plugins into your KiCad 10 documents folder (~/.local/share/kicad on Linux).
 #   5. The METU Power Lab library as a git clone, and KiCad pointed at it.
-#   6. Optionally GitHub CLI (Homebrew), for sharing libraries and filing reports.
+#   6. Optionally GitHub CLI (Homebrew on macOS), for sharing libraries and filing reports.
 #
 # --update (used by the panel's Update button) asks nothing: it refreshes the plugin
 # files and, only if its pinned version or the patch changed, the KiCad MCP server.
@@ -20,6 +20,7 @@
 #   /bin/bash install.sh
 #   /bin/bash install.sh --library ~/Work/PowerLabKiCadLibraries
 #   /bin/bash install.sh --kicad-app /Volumes/Apps/KiCad/KiCad.app
+#   /bin/bash install.sh --python /usr/bin/python3.13    (Linux: the Python with wx and pcbnew)
 #   /bin/bash install.sh --update
 #
 # Runs on macOS's own bash 3.2: no associative arrays, no case-changing expansions.
@@ -27,11 +28,22 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SUPPORT="$HOME/Library/Application Support/PowerLabKiCadAssistant"  # config, MCP server, numba
+OS="$(uname -s)"
+if [ "$OS" = "Linux" ]; then  # as config.py has them
+    SUPPORT="${XDG_CONFIG_HOME:-$HOME/.config}/PowerLabKiCadAssistant"  # config, MCP server, venv, numba
+    KICAD_DOCS="${KICAD_DOCUMENTS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/kicad}/10.0"
+    KICAD_SETTINGS="${KICAD_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/kicad}/10.0"
+    PIP_SCOPE="--no-warn-conflicts"  # into the venv; it hides newer system copies there only
+else
+    SUPPORT="$HOME/Library/Application Support/PowerLabKiCadAssistant"  # config, MCP server, numba
+    KICAD_DOCS="$HOME/Documents/KiCad/10.0"
+    KICAD_SETTINGS="$HOME/Library/Preferences/kicad/10.0"
+    PIP_SCOPE="--user"
+fi
+VENV="$SUPPORT/venv"  # Linux only
 MCP_DIR="$SUPPORT/KiCAD-MCP-Server"
 PYLIB="$SUPPORT/pylib"
 SKILLS_DIR="$HOME/.claude/skills"
-KICAD_DOCS="$HOME/Documents/KiCad/10.0"
 LIBRARY_REPO="https://github.com/odtu/PowerLabKiCadLibraries.git"
 # One pin for both installers: install.ps1's (tools/mcp_patch.py reads it from there too).
 MCP_REPO="$(sed -n 's/^\$McpRepo = "\(.*\)"$/\1/p' "$ROOT/install.ps1")"
@@ -50,6 +62,7 @@ llvmlite 0.43.0 x86_64 9cd2a7376f7b3367019b664c21f0c61766219faa3b03731113ead7510
 
 LIBRARY_PATH=""
 KICAD_APP=""
+BASE_PYTHON=""
 UPDATE=0
 SKIP_LIBRARY=0
 SKIP_MCP=0
@@ -58,11 +71,12 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --library) LIBRARY_PATH="$2"; shift 2 ;;
         --kicad-app) KICAD_APP="$2"; shift 2 ;;
+        --python) BASE_PYTHON="$2"; shift 2 ;;
         --update) UPDATE=1; shift ;;
         --skip-library) SKIP_LIBRARY=1; shift ;;
         --skip-mcp) SKIP_MCP=1; shift ;;
         --yes) YES=1; shift ;;  # answer every question with its default
-        -h|--help) sed -n '2,25p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
         *) echo "Unknown option: $1" >&2; exit 2 ;;
     esac
 done
@@ -81,13 +95,17 @@ ask() {  # ask "question" [Y|N]: returns 0 for yes
     [ -z "$answer" ] && answer="$default"
     case "$answer" in [Yy]*) return 0 ;; *) return 1 ;; esac
 }
-sha256() { shasum -a 256 "$1" | cut -d' ' -f1; }
+sha256() {
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
+    else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+temp_file() { mktemp "${TMPDIR:-/tmp}/powerlab.XXXXXX"; }
 
 echo
 if [ "$UPDATE" = 1 ]; then echo "PowerLab KiCad Assistant - update"; else echo "PowerLab KiCad Assistant - installer"; fi
 echo "${D}Uses Claude Code. AI can make mistakes: always check its work before ordering boards.${N}"
 echo
-[ "$(uname -s)" = "Darwin" ] || fail "install.sh is for macOS. On Windows, run install.ps1."
+case "$OS" in Darwin|Linux) ;; *) fail "install.sh is for macOS and Linux. On Windows, run install.ps1." ;; esac
 [ -n "$MCP_COMMIT" ] && [ -n "$MCP_REPO" ] || fail "Couldn't read the KiCad MCP server's pin from install.ps1."
 
 # ---- 1. Requirements -------------------------------------------------------
@@ -97,40 +115,80 @@ config_value() {  # a key from config.json, if the installer wrote one before
     /usr/bin/python3 -c 'import json,sys; print(json.load(open(sys.argv[1], encoding="utf-8-sig")).get(sys.argv[2], ""))' \
         "$SUPPORT/config.json" "$1" 2>/dev/null || true
 }
-kicad_version() { /usr/bin/defaults read "$1/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true; }
-if [ -z "$KICAD_APP" ]; then
-    previous="$(config_value kicad_bin)"
-    candidates=""
-    [ -n "$previous" ] && candidates="${previous%/Contents/MacOS}"
-    candidates="$candidates
+find_kicad_mac() {
+    kicad_version() { /usr/bin/defaults read "$1/Contents/Info.plist" CFBundleShortVersionString 2>/dev/null || true; }
+    if [ -z "$KICAD_APP" ]; then
+        previous="$(config_value kicad_bin)"
+        candidates=""
+        [ -n "$previous" ] && candidates="${previous%/Contents/MacOS}"
+        candidates="$candidates
 /Applications/KiCad/KiCad.app
 $HOME/Applications/KiCad/KiCad.app
 $(/usr/bin/mdfind "kMDItemCFBundleIdentifier == 'org.kicad.kicad'" 2>/dev/null || true)"
-    while IFS= read -r app; do
-        [ -n "$app" ] || continue
-        case "$(kicad_version "$app")" in 10.*) KICAD_APP="$app"; break ;; esac
-    done <<EOF
+        while IFS= read -r app; do
+            [ -n "$app" ] || continue
+            case "$(kicad_version "$app")" in 10.*) KICAD_APP="$app"; break ;; esac
+        done <<EOF
 $candidates
 EOF
-fi
-[ -n "$KICAD_APP" ] && [ -x "$KICAD_APP/Contents/MacOS/kicad-cli" ] ||
-    fail "KiCad 10 not found. Install it from https://www.kicad.org/download/macos/ (or pass --kicad-app /path/to/KiCad.app)"
-case "$(kicad_version "$KICAD_APP")" in 10.*) ;; *) fail "$KICAD_APP is KiCad $(kicad_version "$KICAD_APP"), not KiCad 10." ;; esac
-KICAD_BIN="$KICAD_APP/Contents/MacOS"
-KICAD_PYTHON="$KICAD_APP/Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
-[ -x "$KICAD_PYTHON" ] || fail "KiCad's Python wasn't found in $KICAD_APP."
-"$KICAD_PYTHON" -c "import wx, pcbnew" 2>/dev/null || fail "KiCad's Python can't load wx and pcbnew."
-PY_VERSION="$("$KICAD_PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
-PY_ARCH="$("$KICAD_PYTHON" -c 'import platform; print(platform.machine())')"
-ok "KiCad $(kicad_version "$KICAD_APP") at $KICAD_APP (Python $PY_VERSION, $PY_ARCH)"
+    fi
+    [ -n "$KICAD_APP" ] && [ -x "$KICAD_APP/Contents/MacOS/kicad-cli" ] ||
+        fail "KiCad 10 not found. Install it from https://www.kicad.org/download/macos/ (or pass --kicad-app /path/to/KiCad.app)"
+    case "$(kicad_version "$KICAD_APP")" in 10.*) ;; *) fail "$KICAD_APP is KiCad $(kicad_version "$KICAD_APP"), not KiCad 10." ;; esac
+    KICAD_BIN="$KICAD_APP/Contents/MacOS"
+    KICAD_PYTHON="$KICAD_APP/Contents/Frameworks/Python.framework/Versions/Current/bin/python3"
+    [ -x "$KICAD_PYTHON" ] || fail "KiCad's Python wasn't found in $KICAD_APP."
+    "$KICAD_PYTHON" -c "import wx, pcbnew" 2>/dev/null || fail "KiCad's Python can't load wx and pcbnew."
+    PY_VERSION="$("$KICAD_PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+    PY_ARCH="$("$KICAD_PYTHON" -c 'import platform; print(platform.machine())')"
+    ok "KiCad $(kicad_version "$KICAD_APP") at $KICAD_APP (Python $PY_VERSION, $PY_ARCH)"
+}
+find_kicad_linux() {
+    local cli version
+    cli="$(config_value kicad_bin)"
+    [ -n "$cli" ] && [ -x "$cli/kicad-cli" ] && cli="$cli/kicad-cli" || cli="$(command -v kicad-cli || true)"
+    if [ -z "$cli" ]; then
+        if command -v flatpak >/dev/null 2>&1 && flatpak info org.kicad.KiCad >/dev/null 2>&1; then
+            fail "Only the Flatpak KiCad was found. Its sandbox keeps the panel from working: install KiCad 10 from your distribution or https://www.kicad.org/download/linux/"
+        fi
+        fail "KiCad 10 not found. Install it from https://www.kicad.org/download/linux/"
+    fi
+    version="$("$cli" version 2>/dev/null | tail -n 1 || true)"
+    case "$version" in 10.*) ;; *) fail "$cli is KiCad $version, not KiCad 10." ;; esac
+    KICAD_BIN="$(dirname "$cli")"
+    [ -n "$BASE_PYTHON" ] || BASE_PYTHON="$(config_value base_python)"
+    [ -n "$BASE_PYTHON" ] || BASE_PYTHON=/usr/bin/python3  # not PATH's: pyenv's and conda's have no pcbnew
+    [ -x "$BASE_PYTHON" ] || fail "$BASE_PYTHON not found. Pass the Python KiCad uses with --python."
+    "$BASE_PYTHON" -c "import pcbnew" >/dev/null 2>&1 ||
+        fail "$BASE_PYTHON can't load KiCad's pcbnew module. Pass the Python KiCad uses with --python."
+    "$BASE_PYTHON" -c "import wx, wx.html2" >/dev/null 2>&1 ||
+        fail "$BASE_PYTHON can't load wxPython with WebView. Install it (Debian/Ubuntu: python3-wxgtk4.0 python3-wxgtk-webview4.0; Fedora: python3-wxpython4-webview; openSUSE: python3-wxPython), then run this again."
+    "$BASE_PYTHON" -c "import sys; sys.exit(sys.version_info < (3, 10))" || fail "Python 3.10 or newer is needed."
+    "$BASE_PYTHON" -c "import gi; gi.require_version('Atspi', '2.0'); gi.require_version('Gtk', '3.0'); from gi.repository import Atspi, Gtk" >/dev/null 2>&1 ||
+        warn "PyGObject with AT-SPI is missing, so the panel can't save or reload the schematic editor. Install it (Debian/Ubuntu: python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0; Fedora: python3-gobject at-spi2-core; openSUSE: python3-gobject typelib-1_0-Atspi-2_0)."
+    PY_VERSION="$("$BASE_PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])')"
+    PY_ARCH="$(uname -m)"
+    ok "KiCad $version at $KICAD_BIN (Python $PY_VERSION, $PY_ARCH)"
+    KICAD_PYTHON="$VENV/bin/python3"
+}
+make_venv() {  # the assistant's own venv; it sees the system Python's wx, pcbnew and gi
+    if [ -x "$KICAD_PYTHON" ] && [ "$("$KICAD_PYTHON" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null)" = "$PY_VERSION" ] &&
+        [ -d "$VENV/lib/python$PY_VERSION" ]; then return 0; fi
+    rm -rf "$VENV"; mkdir -p "$SUPPORT"  # none yet, or the system moved to another Python
+    "$BASE_PYTHON" -m venv --system-site-packages "$VENV" ||
+        fail "Couldn't make a Python venv. On Debian/Ubuntu install python3-venv, then run this again."
+}
+if [ "$OS" = Linux ]; then find_kicad_linux; else find_kicad_mac; fi
 mkdir -p "$KICAD_DOCS"
 ok "KiCad 10 user folder: $KICAD_DOCS"
 
 # A program KiCad starts gets launchd's PATH, so the MCP server is registered with node's
 # full path, and Homebrew's folders are looked in here too.
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:$HOME/.local/bin"
+[ "$OS" = Linux ] && make_venv
 for tool in git node npm; do
     if ! command -v "$tool" >/dev/null 2>&1; then
+        if [ "$OS" = Linux ]; then fail "$tool is missing. Install git, Node.js 18 or newer and npm with your package manager, then run this again."; fi
         if [ "$tool" = git ]; then fail "git is missing. Install it with:  xcode-select --install   then run this again."; fi
         fail "$tool is missing. Install Node.js 18 or newer (https://nodejs.org, or: brew install node), then run this again."
     fi
@@ -199,17 +257,18 @@ requirement() {  # requirement NAME: a pip requirement line with its hash
 install_numpy() {
     "$KICAD_PYTHON" -c "import numpy" 2>/dev/null && return 0
     if [ "$PY_VERSION" = "3.9" ] && [ -n "$(wheel numpy)" ]; then
-        local req; req="$(mktemp -t powerlab-numpy)"
+        local req; req="$(temp_file)"
         requirement numpy > "$req"
-        "$KICAD_PYTHON" -m pip install --user --quiet --disable-pip-version-check --no-warn-script-location \
+        "$KICAD_PYTHON" -m pip install $PIP_SCOPE --quiet --disable-pip-version-check --no-warn-script-location \
             --only-binary=:all: --require-hashes -r "$req"
         rm -f "$req"
     else
-        "$KICAD_PYTHON" -m pip install --user --quiet --disable-pip-version-check --no-warn-script-location "numpy<3"
+        "$KICAD_PYTHON" -m pip install $PIP_SCOPE --quiet --disable-pip-version-check --no-warn-script-location "numpy<3"
     fi
 }
 install_pylib() {  # numba and llvmlite into $PYLIB; never into KiCad's site-packages
     PYLIB_READY=0
+    if [ "$OS" = Linux ]; then install_pylib_linux; return 0; fi
     if [ "$PY_VERSION" != "3.9" ] || [ -z "$(wheel numba)" ]; then
         warn "No pinned numba for Python $PY_VERSION ($PY_ARCH). The PowerLab router runs slower without it."
         return 0
@@ -220,7 +279,7 @@ install_pylib() {  # numba and llvmlite into $PYLIB; never into KiCad's site-pac
     fi
     mkdir -p "$PYLIB"
     rm -rf "$PYLIB"/numba* "$PYLIB"/llvmlite* "$PYLIB"/bin/numba*  # pip --target won't replace them
-    local req; req="$(mktemp -t powerlab-pylib)"
+    local req; req="$(temp_file)"
     { requirement numba; requirement llvmlite; } > "$req"
     if "$KICAD_PYTHON" -m pip install --quiet --disable-pip-version-check --no-deps --only-binary=:all: \
             --require-hashes --target "$PYLIB" -r "$req" &&
@@ -230,6 +289,27 @@ install_pylib() {  # numba and llvmlite into $PYLIB; never into KiCad's site-pac
         warn "numba not installed. The PowerLab router runs slower without numba."
     fi
     rm -f "$req"
+}
+install_pylib_linux() {  # the same, from tools/pylib-linux.txt (hashes for Python 3.10 to 3.14)
+    local pins="$ROOT/tools/pylib-linux.txt" stamp="$PYLIB/.powerlab-pins" want
+    want="$(sha256 "$pins") $PY_VERSION"
+    if [ -f "$stamp" ] && [ "$(cat "$stamp")" = "$want" ]; then
+        ok "numba for the PowerLab router already installed"; PYLIB_READY=1; return 0
+    fi
+    rm -rf "$PYLIB"; mkdir -p "$PYLIB"
+    if "$KICAD_PYTHON" -m pip install --quiet --disable-pip-version-check --no-deps --only-binary=:all: \
+            --require-hashes --target "$PYLIB" -r "$pins" &&
+       "$KICAD_PYTHON" -c "import sys; sys.path.insert(0, sys.argv[1]); import numba" "$PYLIB" 2>/dev/null; then
+        echo "$want" > "$stamp"
+        ok "numba for the PowerLab router -> $PYLIB"; PYLIB_READY=1
+    else
+        warn "numba not installed. The PowerLab router runs slower without numba."
+    fi
+}
+install_requirements() {
+    # macOS, --user: KiCad's Python puts them in ~/Library/Python/<version>; no admin rights needed.
+    "$KICAD_PYTHON" -m pip install $PIP_SCOPE --quiet --disable-pip-version-check --no-warn-script-location \
+        -r "$MCP_DIR/requirements.txt"
 }
 register_mcp() {
     local entry="$MCP_DIR/dist/index.js" exists=1
@@ -255,6 +335,8 @@ if [ "$mcp_current" = 1 ]; then
     if update_mcp_patch; then build_mcp; ok "PowerLab fixes applied and rebuilt"
     elif [ "$(build_stamp)" != "$(patch_hash)" ]; then build_mcp; ok "PowerLab fixes already applied; rebuilt for the current patch"
     else ok "PowerLab fixes already applied"; fi
+    # Linux: a new venv, or one whose packages an interrupted install left out
+    if [ "$OS" = Linux ] && ! "$KICAD_PYTHON" -c "import kipy" 2>/dev/null; then install_requirements; ok "Python packages installed into $VENV"; fi
     MCP_READY=1
 elif [ "$SKIP_MCP" = 0 ]; then
     say "3. KiCad tools for Claude (KiCAD-MCP-Server @ $MCP_COMMIT)"
@@ -267,11 +349,9 @@ elif [ "$SKIP_MCP" = 0 ]; then
     (cd "$MCP_DIR" && npm ci --no-audit --no-fund --loglevel=error >/dev/null)
     build_mcp
     ok "MCP server built"
-    # --user: KiCad's Python puts them in ~/Library/Python/<version>; no admin rights needed.
-    "$KICAD_PYTHON" -m pip install --user --quiet --disable-pip-version-check --no-warn-script-location \
-        -r "$MCP_DIR/requirements.txt"
+    install_requirements
     install_numpy
-    ok "Python packages installed into KiCad's Python"
+    ok "Python packages installed into $([ "$OS" = Linux ] && echo "$VENV" || echo "KiCad's Python")"
     MCP_READY=1
     register_mcp
 else warn "Skipped the KiCad MCP server (--skip-mcp)."; fi
@@ -288,16 +368,17 @@ save_config() {
     local mcp="" pylib=""
     [ "$MCP_READY" = 1 ] && mcp="$MCP_DIR"
     [ "$PYLIB_READY" = 1 ] && pylib="$PYLIB"
-    "$KICAD_PYTHON" - "$SUPPORT/config.json" "$KICAD_BIN" "$KICAD_PYTHON" "$mcp" "${LIBRARY:-}" "$pylib" "$ROOT" <<'PY'
+    "$KICAD_PYTHON" - "$SUPPORT/config.json" "$KICAD_BIN" "$KICAD_PYTHON" "$mcp" "${LIBRARY:-}" "$pylib" "$ROOT" "$BASE_PYTHON" <<'PY'
 import json, os, sys
-path, kicad_bin, python, mcp, library, pylib, root = sys.argv[1:]
+path, kicad_bin, python, mcp, library, pylib, root, base_python = sys.argv[1:]
 try:
     with open(path, encoding="utf-8-sig") as f:
         config = json.load(f)
 except (OSError, ValueError):
     config = {}
 config["kicad_bin"], config["kicad_python"] = kicad_bin, python
-for key, value in (("mcp_path", mcp), ("library_path", library), ("pylib_path", pylib)):
+for key, value in (("mcp_path", mcp), ("library_path", library), ("pylib_path", pylib),
+                   ("base_python", base_python)):  # base_python: Linux, what the venv is made from
     if value:
         config[key] = value
 config["source_path"] = root  # where the panel's Update button pulls from
@@ -363,7 +444,7 @@ if [ "$SKIP_LIBRARY" = 0 ]; then
     save_config
 fi
 
-configure=("$ROOT/tools/configure_kicad.py" --kicad-bin "$KICAD_BIN" --python "$KICAD_PYTHON")
+configure=("$ROOT/tools/configure_kicad.py" --kicad-bin "$KICAD_BIN" --python "${BASE_PYTHON:-$KICAD_PYTHON}")
 explain=0
 if [ -n "${LIBRARY:-}" ] && ask "Point KiCad's METUPOWERLAB_* paths and library tables at this clone? (backed up first)"; then
     configure+=(--library "$LIBRARY"); explain=1
@@ -372,7 +453,7 @@ if ask "Turn on KiCad's API server and set its plugin Python to KiCad 10's? (the
     configure+=(--enable-api); explain=1
 fi
 if [ "$explain" = 1 ]; then
-    [ -f "$HOME/Library/Preferences/kicad/10.0/kicad_common.json" ] ||
+    [ -f "$KICAD_SETTINGS/kicad_common.json" ] ||
         fail "KiCad 10 has no settings yet. Start KiCad once, quit it, then run this again."
     "$KICAD_PYTHON" "${configure[@]}"
 fi
@@ -380,7 +461,7 @@ fi
 # ---- 6. GitHub (optional) --------------------------------------------------
 say "6. GitHub (optional: share libraries, file problem reports with your account)"
 GH="$(command -v gh || true)"
-if [ -z "$GH" ] && command -v brew >/dev/null 2>&1 && ask "Install GitHub CLI (gh) with Homebrew?" N; then
+if [ -z "$GH" ] && [ "$OS" = Darwin ] && command -v brew >/dev/null 2>&1 && ask "Install GitHub CLI (gh) with Homebrew?" N; then
     brew install gh && GH="$(command -v gh || true)"
 fi
 if [ -n "$GH" ]; then
@@ -393,11 +474,14 @@ ok "Settings saved to $SUPPORT/config.json (stays on this computer)"
 
 echo
 echo "Done. Next:"
-echo "  1. Sign in to Claude Code once: run  claude  in Terminal, follow the login, then type /exit"
+PREFS="KiCad > Settings"; [ "$OS" = Linux ] && PREFS="Preferences > Preferences"
+echo "  1. Sign in to Claude Code once: run  claude  in a terminal, follow the login, then type /exit"
 echo "  2. Start KiCad. PCB editor: the PowerLab Assistant button is on the top toolbar."
-echo "  3. Schematic editor: KiCad > Settings > Schematic Editor > Toolbars,"
+echo "  3. Schematic editor: $PREFS > Schematic Editor > Toolbars,"
 echo "     add 'IPC/Scripting plugins' to the Top main toolbar, then click the PowerLab button."
+if [ "$OS" = Darwin ]; then
 echo "  4. The first time the panel saves or reloads the schematic, macOS asks to let KiCad"
 echo "     control your computer (Accessibility). Allow it: that's how the panel clicks"
 echo "     File > Save and File > Revert in the schematic editor."
+fi
 echo "  Problems? Use the bug button in the panel, or https://github.com/odtu/PowerLabKiCadAssistant/issues"

@@ -405,7 +405,8 @@ def internat_dir():
     from . import config
 
     folder = config.kicad_bin()
-    return os.path.join(os.path.dirname(folder), "SharedSupport", "internat") if folder else ""
+    share = ("SharedSupport",) if config.IS_MAC else ("share", "kicad")  # Linux: /usr/share/kicad
+    return os.path.join(os.path.dirname(folder), *share, "internat") if folder else ""
 
 
 def catalog(lang):

@@ -238,5 +238,7 @@
  "Haiku": "Haiku",
  "Fable": "Fable",
  "Keep the panel above other windows": "Trzymaj panel nad innymi oknami",
- "KiCad isn't answering right now. Sending as soon as it does…": "KiCad w tej chwili nie odpowiada. Wyślę, gdy tylko odpowie…"
+ "KiCad isn't answering right now. Sending as soon as it does…": "KiCad w tej chwili nie odpowiada. Wyślę, gdy tylko odpowie…",
+ "Install the GitHub CLI (gh) with your system's package manager (see https://cli.github.com), then press Check again.": "Zainstaluj GitHub CLI (gh) menedżerem pakietów swojego systemu (zobacz https://cli.github.com), a potem naciśnij Sprawdź ponownie.",
+ "Claude changed the schematic. Use File → Revert in KiCad to see it. The panel can't reload it for you: the desktop's accessibility service or its Python bindings are missing (see the README).": "Claude zmienił schemat. Użyj File → Revert w KiCad, aby go zobaczyć. Panel nie może przeładować go za Ciebie: brakuje usługi dostępności pulpitu lub jej powiązań dla Pythona (zobacz README)."
 }

@@ -12,13 +12,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 
-from . import config, instances
+from . import config, instances, kicad_window
 from .library import library_context
-
-if os.name == "nt" or config.IS_MAC:
-    from . import kicad_window
-else:  # the panel runs on Windows and macOS; this keeps the module importable for tests on Linux CI
-    kicad_window = None
 
 
 @dataclass
@@ -53,7 +48,8 @@ def unreachable_hint(processes, shared_by=0, answered=False):
     stale = [pid for pid, visible in processes if not visible]
     if len(processes) > 1 and stale:
         where = ("Activity Monitor (search for kicad, that process ID, then Quit > Force Quit)"
-                 if config.IS_MAC else "Task Manager > Details > kicad.exe (that process ID)")
+                 if config.IS_MAC else "Task Manager > Details > kicad.exe (that process ID)"
+                 if config.IS_WINDOWS else "your system monitor, or with `kill` in a terminal (that process ID)")
         return (f"KiCad isn't answering because another KiCad is still running in the background "
                 f"without a window (process {', '.join(map(str, stale))}) and is holding KiCad's "
                 f"connection. End it in {where}, then restart KiCad.")
@@ -377,7 +373,7 @@ class KiCadSource:
         the user's clipboard back. `owner` is a window of this process; calls done()."""
         import wx
 
-        if not getattr(kicad_window, "DRIVES_COPY", True):  # macOS: the user's own Cmd+C only
+        if not getattr(kicad_window, "DRIVES_COPY", True):  # macOS, Linux: the user's own copy only
             self.poll_clipboard()
             done()
             return
@@ -507,8 +503,8 @@ class KiCadSource:
             "the sheet shown in the schematic editor and what is selected in each editor (the "
             + ("schematic selection is read via the editor's Edit > Copy)."
                if getattr(kicad_window, "DRIVES_COPY", True) else
-               "schematic selection is what the user last copied with Cmd+C in the schematic "
-               "editor; ask them to select and copy parts if it matters)."),
+               "schematic selection is what the user last copied with "
+               + ("Cmd+C" if config.IS_MAC else "Ctrl+C") + " in the schematic editor; ask them to select and copy parts if it matters)."),
         ]
         if libs:
             context.append(
@@ -640,8 +636,8 @@ class KiCadSource:
 
     def window_access(self):
         """Why the editor windows can't be driven ("" when they can): on macOS, a missing
-        Accessibility permission."""
-        return getattr(kicad_window, "access_error", "")
+        Accessibility permission; on Linux, missing accessibility bindings."""
+        return kicad_window.window_access_error()
 
     def process_summary(self):
         """For problem reports: how many kicad.exe run, and how many have no window."""

@@ -7,8 +7,8 @@
 **Claude in a KiCad side panel: libraries, placement, routing and design reviews, the METU Power Lab way.**
 
 [![KiCad 10](https://img.shields.io/badge/KiCad-10.0%2B-314CB0?logo=kicad&logoColor=white)](https://www.kicad.org/)
-[![Windows | macOS](https://img.shields.io/badge/platform-Windows%20%7C%20macOS-0078D4)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.6.0-2ea44f)](plugin/powerlab_assistant/config.py)
+[![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)](#requirements)
+[![Version](https://img.shields.io/badge/version-1.7.0-2ea44f)](plugin/powerlab_assistant/config.py)
 [![Tests](https://github.com/odtu/PowerLabKiCadAssistant/actions/workflows/tests.yml/badge.svg)](https://github.com/odtu/PowerLabKiCadAssistant/actions/workflows/tests.yml)
 [![License: CERN-OHL-S-2.0](https://img.shields.io/badge/license-CERN--OHL--S--2.0-blue)](LICENSE)
 
@@ -25,7 +25,7 @@ A side panel for **KiCad 10** that lets you ask Claude to do things in your desi
 
 It runs [Claude Code](https://docs.claude.com/claude-code) on your computer with your own Claude account, and gives it KiCad tools through [KiCAD-MCP-Server](https://github.com/mixelpixx/KiCAD-MCP-Server).
 
-> **Early version.** Windows and macOS (newer), KiCad 10 only. Expect rough edges and please [report problems](#reporting-problems).
+> **Early version.** Windows, macOS (newer) and Linux (newest), KiCad 10 only. Expect rough edges and please [report problems](#reporting-problems).
 
 ![The PowerLab Assistant panel: suggestions and library updates; autorouting with a rendered board view; checking a footprint against an attached datasheet](docs/images/panel-overview.png)
 
@@ -100,15 +100,15 @@ Problem reports contain versions, the error and the panel's own stack trace. The
 **Stays on your computer:**
 
 - your Claude login and your GitHub login (if you use one)
-- the panel's settings (`%APPDATA%\PowerLabKiCadAssistant`; on macOS `~/Library/Application Support/PowerLabKiCadAssistant`)
+- the panel's settings (`%APPDATA%\PowerLabKiCadAssistant`; on macOS `~/Library/Application Support/PowerLabKiCadAssistant`, on Linux `~/.config/PowerLabKiCadAssistant`)
 - your conversation history (`%USERPROFILE%\.claude`, and the panel's copy in `%APPDATA%\PowerLabKiCadAssistant\chats`)
-- design reviews and their PDFs (`design-review\` in your project; Microsoft Edge prints the PDF on your computer, offline; on macOS Edge, Chrome, Chromium or Brave), and other documents you ask Claude for as a PDF (`documents\`, printed the same way)
+- design reviews and their PDFs (`design-review\` in your project; Microsoft Edge prints the PDF on your computer, offline; on macOS and Linux Edge, Chrome, Chromium or Brave), and other documents you ask Claude for as a PDF (`documents\`, printed the same way)
 
 The repository contains no API keys or tokens. Each user signs in with their own accounts.
 
 ## Requirements
 
-- Windows 10 or 11, or macOS 11 or newer (Apple silicon or Intel; see [Install on macOS](#install-on-macos))
+- Windows 10 or 11, or macOS 11 or newer (Apple silicon or Intel; see [Install on macOS](#install-on-macos)), or Linux (see [Install on Linux](#install-on-linux))
 - [KiCad 10](https://www.kicad.org/download/windows/)
 - A Claude account with Claude Code access (a paid Claude plan or an Anthropic API account)
 - [Git](https://git-scm.com/download/win): `winget install --id Git.Git -e`
@@ -168,6 +168,37 @@ To remove it later, run `uninstall.ps1`.
 
 To remove it later, run `/bin/bash uninstall.sh`.
 
+### Install on Linux
+
+Linux support is new. It was tested with KiCad 10.0.7 on openSUSE with Python 3.13, on X11 and in a KDE Wayland session; the other distributions' package names below are untested.
+
+1. Install KiCad 10 from your distribution or [kicad.org](https://www.kicad.org/download/linux/), start it once and quit it, so it writes its settings. The **Flatpak** KiCad isn't supported: its sandbox keeps the panel from working.
+2. Install Git, Node.js 18 or newer with npm, and the system Python's packages for the panel:
+
+   | | Window and WebView | Accessibility (saving and reloading the schematic) | Also |
+   |---|---|---|---|
+   | Debian, Ubuntu | `python3-wxgtk4.0 python3-wxgtk-webview4.0` | `python3-gi gir1.2-atspi-2.0 gir1.2-gtk-3.0` | `python3-venv` |
+   | Fedora | `python3-wxpython4 python3-wxpython4-webview` | `python3-gobject at-spi2-core` | |
+   | openSUSE | `python3-wxPython` | `python3-gobject typelib-1_0-Atspi-2_0` | |
+
+3. `git clone https://github.com/odtu/PowerLabKiCadAssistant` anywhere, then in that folder:
+
+   ```bash
+   /bin/bash install.sh
+   ```
+
+   It does what `install.ps1` does, with these differences:
+
+   - The Python packages go into a virtual environment of the assistant's own, in `~/.config/PowerLabKiCadAssistant` with the KiCad MCP server and numba. The system's Python is left alone. If KiCad uses another Python than `/usr/bin/python3`, pass it with `--python`.
+   - The plugins go to `~/.local/share/kicad/10.0`.
+
+   If you already have a clone of the library, add `--library ~/path/to/PowerLabKiCadLibraries`.
+
+4. Sign in to Claude Code once: run `claude` in a terminal, follow the login, then type `/exit`.
+5. In the **Schematic Editor**, go to **Preferences → Preferences → Schematic Editor → Toolbars** and add **IPC/Scripting plugins** to the **Top main** toolbar.
+
+To remove it later, run `/bin/bash uninstall.sh`.
+
 ## Distributor searches (optional)
 
 Out of the box, Claude looks for parts in the lab library and the LCSC/JLCPCB catalogue. New parts often reach Digi-Key, Mouser and Farnell months before LCSC, so with your own API keys Claude also checks every shortlisted part there: stock, price breaks, lifecycle (obsolete and not-for-new-designs parts are dropped) and the maker's current datasheet. Each key is free, takes about ten minutes to get, and only allows searches: no orders, no payments, nothing from your account.
@@ -178,7 +209,7 @@ Out of the box, Claude looks for parts in the lab library and the LCSC/JLCPCB ca
 | Mouser | [mouser.com/api-hub](https://www.mouser.com/api-hub/): **Search API → Sign Up** (not the Cart/Order API). The currency you pick is the one prices come back in. Leave the host IP empty. | `MOUSER_API_KEY=…` |
 | Farnell | [partner.element14.com](https://partner.element14.com): **Register**, then register an application with **Product Search API**, **Basic** limits. Leave the callback URL empty. | `FARNELL_API_KEY=…`<br>`FARNELL_STORE=tr.farnell.com` (optional: the store and its currency, e.g. `uk.farnell.com`) |
 
-Put the lines in a file named `.env` in the KiCad tools' folder: `%LOCALAPPDATA%\PowerLabKiCadAssistant\KiCAD-MCP-Server\.env` on Windows, `~/Library/Application Support/PowerLabKiCadAssistant/KiCAD-MCP-Server/.env` on macOS. Create it with Notepad if it isn't there (`.env.example` beside it shows the format). Then restart KiCad, and Claude if it runs in a terminal. You can add one, two or all three; Claude says which distributors it couldn't search.
+Put the lines in a file named `.env` in the KiCad tools' folder: `%LOCALAPPDATA%\PowerLabKiCadAssistant\KiCAD-MCP-Server\.env` on Windows, `~/Library/Application Support/PowerLabKiCadAssistant/KiCAD-MCP-Server/.env` on macOS, `~/.config/PowerLabKiCadAssistant/KiCAD-MCP-Server/.env` on Linux. Create it with Notepad if it isn't there (`.env.example` beside it shows the format). Then restart KiCad, and Claude if it runs in a terminal. You can add one, two or all three; Claude says which distributors it couldn't search.
 
 - **Type the keys into the file yourself.** Don't paste them into the chat: the chat is stored on your computer and sent to Anthropic. Claude never writes keys into files, and the tools read them only from `.env`, never from a message.
 - **The file stays on your computer.** It is ignored by git, never committed, never part of a problem report, and kept by `install.ps1 -Update` (`uninstall.ps1` deletes it with the KiCad tools' folder).
@@ -270,11 +301,12 @@ Reports are public, so don't add confidential details to the description.
 
 ## Known limitations
 
-- **KiCad 10's schematic API is limited.** It can't report the selection, save or reload. The panel works around this by using the editor's own **Edit → Copy**, **File → Save** and **File → Revert**. Your clipboard is restored afterwards. On Windows this needs KiCad's menus in **English**; on macOS any language KiCad ships works (the panel reads KiCad's own translations).
-- **On macOS the schematic selection is what you copy.** Driving **Edit → Copy** would pull KiCad to the front with every message, so there the panel uses what you last copied with **⌘C** in the schematic editor. The PCB editor's selection comes from KiCad's API, as on Windows.
+- **KiCad 10's schematic API is limited.** It can't report the selection, save or reload. The panel works around this by using the editor's own **Edit → Copy**, **File → Save** and **File → Revert**. Your clipboard is restored afterwards. On Windows this needs KiCad's menus in **English**; on macOS and Linux any language KiCad ships works (the panel reads KiCad's own translations).
+- **On macOS and Linux the schematic selection is what you copy.** Driving **Edit → Copy** would pull KiCad to the front with every message on macOS, and doesn't work on Wayland, so there the panel uses what you last copied with **⌘C** or **Ctrl+C** in the schematic editor. The PCB editor's selection comes from KiCad's API, as on Windows.
 - **Claude's permissions are limited.** Inside the panel, Claude can only use the KiCad tools, read and write files, search the web, run `kicad-cli`, and zip outputs with `tar -a -cf`. Other shell commands are blocked, because the panel can't ask you for permission mid-run. Use the terminal button to continue a conversation in a full Claude Code session.
 - **The KiCad tools get small fixes from this repository.** `patches/kicad-mcp.patch` keeps 3D models when parts are rotated (kipy 0.8 drops them), and adds the PowerLab router. The installer applies it on top of the pinned KiCad MCP server.
-- **Windows and macOS, KiCad 10 only.** macOS support is newer: please report what doesn't work.
+- **On Wayland no program can raise another one's window or stay above it.** The panel's pin and its jump to the PCB editor may do nothing there.
+- **KiCad 10 only.** macOS and especially Linux support are newer: please report what doesn't work.
 
 ## Contributing
 
