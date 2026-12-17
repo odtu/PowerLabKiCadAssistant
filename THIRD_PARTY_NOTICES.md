@@ -30,6 +30,7 @@ The installer downloads these from their official sources into `%LOCALAPPDATA%\P
 | [llvmlite](https://pypi.org/project/llvmlite/) 0.50.0 (numba's compiler backend, same folder) | | BSD-2-Clause; the LLVM it bundles: Apache-2.0 WITH LLVM-exception (the wheel's `LICENSE.thirdparty`); the wheel also carries Microsoft's Visual C++ runtime (`msvcp140.dll`), under Microsoft's redistributable terms |
 | macOS (`install.sh`): [numba](https://pypi.org/project/numba/) 0.60.0 and [llvmlite](https://pypi.org/project/llvmlite/) 0.43.0 instead, the last releases for KiCad for macOS's Python 3.9 (pinned cp39 wheels and SHA-256 for arm64 and x86_64, see `install.sh`), into `~/Library/Application Support/PowerLabKiCadAssistant/pylib` | PowerLab router's compiled search | BSD-2-Clause, with the same third-party files in the wheels as above (no Visual C++ runtime) |
 | macOS (`install.sh`): [NumPy](https://numpy.org/) 2.0.2 (pinned cp39 wheel and SHA-256), into KiCad's Python user folder: KiCad for macOS doesn't ship NumPy | PowerLab router, KiCad MCP server | BSD-3-Clause; it bundles OpenBLAS and LAPACK (BSD-3-Clause), the GCC runtime (GPL-3.0 WITH GCC-exception-3.1) and libquadmath (LGPL-2.1-or-later), listed in the wheel's `LICENSE.txt` |
+| Linux (`install.sh`): numba 0.68.0 and llvmlite 0.50.0 as on Windows (PyPI's manylinux wheels, pinned with their SHA-256 in `tools/pylib-linux.txt`), into `~/.config/PowerLabKiCadAssistant/pylib`; the Python packages above go into `~/.config/PowerLabKiCadAssistant/venv` | PowerLab router's compiled search | As above (no Visual C++ runtime) |
 
 ## Installed by you
 
@@ -38,7 +39,8 @@ The installer downloads these from their official sources into `%LOCALAPPDATA%\P
 | [KiCad 10](https://www.kicad.org/) (the panel runs inside it and uses its Python, `pcbnew` and the bundled wxPython and, on Windows, [NumPy](https://numpy.org/); the PowerLab router uses NumPy) | GPL-3.0; wxPython: wxWindows Library Licence; NumPy: BSD-3-Clause |
 | [Claude Code](https://docs.claude.com/claude-code) | Anthropic proprietary; used under your own Claude account and Anthropic's terms |
 | [Node.js](https://nodejs.org/), [Git](https://git-scm.com/), [GitHub CLI](https://cli.github.com/) (optional) | MIT; GPL-2.0 (Git); MIT |
-| macOS: a Chromium browser for review PDFs ([Google Chrome](https://www.google.com/chrome/), [Microsoft Edge](https://www.microsoft.com/edge), Chromium or Brave), used headless if one is installed | Proprietary (Chrome, Edge); MPL-2.0 (Brave); BSD-3-Clause (Chromium) |
+| Linux: [PyGObject](https://pygobject.gnome.org/), [at-spi2-core](https://gitlab.gnome.org/GNOME/at-spi2-core) (AT-SPI) and GTK 3, from your distribution: how the panel clicks File > Save and File > Revert in the schematic editor. Optional: [wmctrl](https://packages.debian.org/stable/wmctrl), to raise KiCad's window on X11 | LGPL-2.1-or-later; wmctrl: GPL-2.0-or-later |
+| macOS and Linux: a Chromium browser for review PDFs ([Google Chrome](https://www.google.com/chrome/), [Microsoft Edge](https://www.microsoft.com/edge), Chromium or Brave), used headless if one is installed | Proprietary (Chrome, Edge); MPL-2.0 (Brave); BSD-3-Clause (Chromium) |
 
 ## Web services the tools use
 

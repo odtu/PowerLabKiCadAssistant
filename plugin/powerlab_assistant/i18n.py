@@ -63,6 +63,10 @@ def system_language():
         except (OSError, subprocess.SubprocessError):
             return ""
         return mac_language(out)
+    if sys.platform.startswith("linux"):
+        name = next(filter(None, (os.environ.get(v) for v in ("LC_ALL", "LC_MESSAGES", "LANG"))), "")
+        name = name.split(".")[0].split("@")[0]
+        return "" if name in ("C", "POSIX") else name
     try:
         import ctypes
         return locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage(), "")

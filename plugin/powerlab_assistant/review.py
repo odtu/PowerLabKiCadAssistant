@@ -3,8 +3,8 @@
 The powerlab-design-review skill has Claude write design-review/design-review.md in the
 project folder. When that run ends, the panel turns the file into HTML (its images
 embedded) for the chat, and prints the same HTML to design-review.pdf next to it with
-Microsoft Edge, which every Windows 10 and 11 has, run headless (on macOS: Edge, Chrome,
-Chromium or Brave, whichever is installed). Nothing leaves the computer.
+Microsoft Edge, which every Windows 10 and 11 has, run headless (on macOS and Linux: Edge,
+Chrome, Chromium or Brave, whichever is installed). Nothing leaves the computer.
 """
 
 import base64
@@ -40,6 +40,8 @@ else:
         os.path.expandvars(r"%ProgramFiles%\Microsoft\Edge\Application\msedge.exe"),
         os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\Edge\Application\msedge.exe"),
     ]
+LINUX_BROWSERS = ("microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable",
+                  "chromium", "chromium-browser", "brave-browser", "brave")
 SEVERITIES = ("critical", "high", "medium", "low", "cosmetic")
 
 IMAGE_LINE = re.compile(r"^\s*!\[([^\]]*)\]\(([^)]+)\)\s*$")
@@ -96,6 +98,8 @@ def find_edge():
     for candidate in EDGE_CANDIDATES:
         if os.path.isfile(candidate):
             return candidate
+    if sys.platform.startswith("linux"):
+        return next(filter(None, map(shutil.which, LINUX_BROWSERS)), None)
     return shutil.which("msedge")
 
 

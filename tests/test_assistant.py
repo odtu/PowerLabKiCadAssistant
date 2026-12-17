@@ -110,7 +110,7 @@ class UnreachableHintTests(unittest.TestCase):
     """Issue #7: a windowless leftover kicad.exe holds the API connection."""
 
     def test_stale_background_kicad_is_named(self):
-        with mock.patch.object(config, "IS_MAC", False):
+        with mock.patch.object(config, "IS_MAC", False), mock.patch.object(config, "IS_WINDOWS", True):
             hint = sources.unreachable_hint([(11884, False), (28252, True)])
         self.assertIn("11884", hint)
         self.assertIn("Task Manager", hint)

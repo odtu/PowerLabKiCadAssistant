@@ -1,7 +1,7 @@
 """Point KiCad 10 at a git clone of the METU Power Lab library, and (optionally)
 turn on KiCad's API server for the schematic panel.
 
-Run by install.ps1 (Windows) or install.sh (macOS) with KiCad's Python while KiCad is
+Run by install.ps1 (Windows) or install.sh (macOS, Linux) with KiCad's Python while KiCad is
 closed (KiCad rewrites its settings on exit). Every file it touches is backed up first.
 
     python configure_kicad.py --library D:\\path\\to\\PowerLabKiCadLibraries [--enable-api] [--dry-run]
@@ -19,8 +19,12 @@ import time
 if sys.platform == "darwin":
     KICAD_CONFIG = os.path.expanduser("~/Library/Preferences/kicad/10.0")
     BACKUP_ROOT = os.path.expanduser("~/Library/Application Support/PowerLabKiCadAssistant/backup")
+elif sys.platform.startswith("linux"):
+    CONFIG_HOME = os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config")
+    KICAD_CONFIG = os.path.join(os.environ.get("KICAD_CONFIG_HOME") or os.path.join(CONFIG_HOME, "kicad"), "10.0")
+    BACKUP_ROOT = os.path.join(CONFIG_HOME, "PowerLabKiCadAssistant", "backup")
 else:
-    APPDATA = os.environ.get("APPDATA", os.path.expanduser("~"))  # Windows; fallback keeps tests importable on Linux
+    APPDATA = os.environ.get("APPDATA", os.path.expanduser("~"))
     KICAD_CONFIG = os.path.join(APPDATA, "kicad", "10.0")
     BACKUP_ROOT = os.path.join(APPDATA, "PowerLabKiCadAssistant", "backup")
 LIB_PREFIX = "METUPowerLab_"
