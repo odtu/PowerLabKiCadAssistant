@@ -1,9 +1,16 @@
 #!/bin/bash
-# Removes PowerLab KiCad Assistant on macOS (the twin of uninstall.ps1). Asks before each
+# Removes PowerLab KiCad Assistant on macOS and Linux (the twin of uninstall.ps1). Asks before each
 # step. Your library clone, projects, Claude Code and GitHub CLI are left alone.
 
-SUPPORT="$HOME/Library/Application Support/PowerLabKiCadAssistant"
-KICAD_DOCS="$HOME/Documents/KiCad/10.0"
+if [ "$(uname -s)" = Linux ]; then
+    SUPPORT="${XDG_CONFIG_HOME:-$HOME/.config}/PowerLabKiCadAssistant"
+    KICAD_DOCS="${KICAD_DOCUMENTS_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}/kicad}/10.0"
+    PACKAGES=""  # they were in $SUPPORT/venv
+else
+    SUPPORT="$HOME/Library/Application Support/PowerLabKiCadAssistant"
+    KICAD_DOCS="$HOME/Documents/KiCad/10.0"
+    PACKAGES="NumPy and the KiCad MCP server's Python packages stay in ~/Library/Python/<version>."
+fi
 
 ask() {
     local answer
@@ -29,7 +36,7 @@ if [ -x "$CLAUDE" ] && ask "Remove the 'kicad' tool server from Claude Code?"; t
     "$CLAUDE" mcp remove kicad -s user
 fi
 
-for part in KiCAD-MCP-Server pylib; do
+for part in KiCAD-MCP-Server pylib venv; do
     if [ -d "$SUPPORT/$part" ] && ask "Delete $SUPPORT/$part ?"; then rm -rf "${SUPPORT:?}/$part"; fi
 done
 if [ -d "$SUPPORT" ] && ask "Delete settings, chats and KiCad config backups in $SUPPORT ? (copy the backup folder first if you may want to restore it)"; then
@@ -40,4 +47,4 @@ echo
 echo "Done. KiCad's METUPOWERLAB_* paths still point at your library clone; change them in"
 echo "KiCad > Settings > Configure Paths if you delete the clone. Backups of the KiCad settings the"
 echo "installer changed are in $SUPPORT/backup (unless you deleted that folder)."
-echo "NumPy and the KiCad MCP server's Python packages stay in ~/Library/Python/<version>."
+[ -z "$PACKAGES" ] || echo "$PACKAGES"

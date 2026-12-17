@@ -29,7 +29,7 @@ ALLOWED_TOOLS = [
     # which would also allow Remove-Item.
     "PowerShell(tar -a -cf:*)",
 ]
-# The same on macOS, where Claude has the Bash tool and no PowerShell.
+# The same on macOS and Linux, where Claude has the Bash tool and no PowerShell.
 POSIX_ALLOWED_TOOLS = [
     "mcp__kicad", "Skill", "Read", "Glob", "Grep", "Edit", "Write", "WebSearch", "WebFetch",
     "Bash(kicad-cli:*)",
@@ -280,7 +280,7 @@ def bring_app_forward():
 
 
 def web_backend():
-    """WebView2 (Edge) on Windows; the system's WebKit on macOS."""
+    """WebView2 (Edge) on Windows; the system's WebKit on macOS and Linux (WebKitGTK)."""
     return wx.html2.WebViewBackendEdge if config.IS_WINDOWS else wx.html2.WebViewBackendDefault
 
 
@@ -296,7 +296,8 @@ def platform_note(note, windows=config.IS_WINDOWS):
 PANEL_NOTE = platform_note(PANEL_NOTE)
 
 # macOS reads KiCad's windows through the Accessibility API or AppleScript; the context poll
-# runs off the GUI thread there. Windows keeps its (fast, Win32) poll on the GUI thread.
+# runs off the GUI thread there. Windows keeps its (fast, Win32) poll on the GUI thread, and
+# so does Linux: AT-SPI answers in a few ms and isn't thread-safe.
 POLL_IN_BACKGROUND = config.IS_MAC
 
 # A send that finds KiCad not answering asks again for this long (seconds) before it gives up:
@@ -1084,6 +1085,10 @@ class ClaudePanel(wx.Frame):
         gh = find_gh()
         if gh:
             open_console([gh, "auth", "login", "--hostname", "github.com", "--web"])
+        elif config.IS_LINUX:
+            self.emit("note", level="info", text="Install the GitHub CLI (gh) with your system's package "
+                                                 "manager (see https://cli.github.com), then press Check again.")
+            return
         elif not config.IS_WINDOWS:
             script = ("echo 'Installing GitHub CLI (Homebrew)...'; "
                       "if ! command -v brew >/dev/null; then echo 'Homebrew is needed: https://brew.sh'; "
@@ -1673,7 +1678,13 @@ class ClaudePanel(wx.Frame):
         if not any(p.endswith(".kicad_sch") for p in changed):
             return
         if not self.source.schematic_open():
-            if getattr(self.source, "window_access", lambda: "")():
+            reason = getattr(self.source, "window_access", lambda: "")()
+            if reason and config.IS_LINUX:
+                self.emit("note", level="warn",
+                          text="Claude changed the schematic. Use File → Revert in KiCad to see it. "
+                               "The panel can't reload it for you: the desktop's accessibility "
+                               "service or its Python bindings are missing (see the README).")
+            elif reason:
                 # macOS without the Accessibility permission: the editor can't be found, so it
                 # may well be open, with Claude's change not in it.
                 self.emit("note", level="warn",

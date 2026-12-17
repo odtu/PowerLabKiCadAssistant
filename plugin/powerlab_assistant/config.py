@@ -4,11 +4,12 @@ config.json  - written by install.ps1 (library clone path, extra work folders, M
 settings.json - panel preferences (chosen model, effort, accepted notice version)
 
 Both live in %APPDATA%\\PowerLabKiCadAssistant (Windows) or ~/Library/Application Support/
-PowerLabKiCadAssistant (macOS). Nothing in this folder is ever sent anywhere by the panel.
+PowerLabKiCadAssistant (macOS) or ~/.config/PowerLabKiCadAssistant (Linux). Nothing in this folder is ever sent anywhere by the panel.
 """
 
 import json
 import os
+import shutil
 import sys
 
 VERSION = "1.6.0"  # bump with every release (see CLAUDE.md > Releasing)
@@ -18,6 +19,7 @@ NOTICE_VERSION = 1  # bump when the AI/privacy notice changes, so users see it a
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MAC = sys.platform == "darwin"
+IS_LINUX = sys.platform.startswith("linux")
 
 
 def _user_dir(windows_var):
@@ -36,6 +38,8 @@ LOCAL_DIR = os.path.join(_user_dir("LOCALAPPDATA"), "PowerLabKiCadAssistant")
 # KiCad 10's own settings (kicad_common.json, kicad.json, library tables).
 if IS_MAC:
     KICAD_CONFIG = os.path.join(os.path.expanduser("~"), "Library", "Preferences", "kicad", "10.0")
+elif IS_LINUX and os.environ.get("KICAD_CONFIG_HOME"):  # KiCad's own override
+    KICAD_CONFIG = os.path.join(os.environ["KICAD_CONFIG_HOME"], "10.0")
 else:
     KICAD_CONFIG = os.path.join(_user_dir("APPDATA"), "kicad", "10.0")
 EXE = ".exe" if IS_WINDOWS else ""
@@ -135,10 +139,14 @@ def _apps():
 
 def kicad_bin():
     """KiCad's folder with kicad-cli: bin\\ on Windows (Python is there too), KiCad.app's
-    Contents/MacOS on macOS. Inside KiCad, found from where Python runs."""
+    Contents/MacOS on macOS, /usr/bin on most Linux systems. Inside KiCad, found from where
+    Python runs."""
     if IS_MAC:
         candidates = [config().get("kicad_bin", "")] + [
             os.path.join(app, "Contents", "MacOS") for app in _apps() if app]
+    elif IS_LINUX:
+        candidates = [config().get("kicad_bin", ""), os.path.dirname(shutil.which("kicad-cli") or ""),
+                      "/usr/bin", "/usr/local/bin"]
     else:  # base_prefix: KiCad's Python when this runs in the venv KiCad made for a plugin
         candidates = [config().get("kicad_bin", ""), os.path.dirname(sys.executable),
                       sys.base_prefix, r"C:\Program Files\KiCad\10.0\bin"]
@@ -150,10 +158,13 @@ def kicad_bin():
 
 def kicad_python(gui=False):
     """KiCad 10's own Python (it has wx and pcbnew), or "". gui: Windows' pythonw.exe, which
-    opens no console; on macOS the framework's python3 runs GUI programs as it is."""
+    opens no console; on macOS the framework's python3 runs GUI programs as it is. Linux: the
+    installer's venv on the system's Python (it sees that one's wx and pcbnew), else that one."""
     if IS_MAC:
         apps = [_app_of(kicad_bin() + os.sep)] + _apps()
         candidates = [config().get("kicad_python", "")] + [os.path.join(a, *MAC_PYTHON.split("/")) for a in apps if a]
+    elif IS_LINUX:
+        candidates = [config().get("kicad_python", ""), "/usr/bin/python3"]
     else:
         folder = kicad_bin()
         candidates = [os.path.join(folder, "pythonw.exe" if gui else "python.exe")] if folder else []

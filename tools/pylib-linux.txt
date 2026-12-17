@@ -1,0 +1,26 @@
+# numba for the PowerLab router's compiled search on Linux, installed by install.sh into a folder
+# of its own (pip --require-hashes --only-binary=:all:). The same versions as install.ps1 pins;
+# SHA-256 of PyPI's manylinux wheels for CPython 3.10 to 3.14, x86_64 and aarch64; pip picks the
+# one that fits. numba 0.68 takes NumPy 1.22-2.5.
+numba==0.68.0 \
+    --hash=sha256:791b8d74951e662cb6a4488c8fb382c862459f62c58f4fe69d959a01fc98b6d5 \
+    --hash=sha256:3a5ca82e12b665ef30a19c124f0bd766471cf924c71f70638cb9ade72cc3896f \
+    --hash=sha256:954e2684bca3ea11235272df28e8ef40f18a682c1c635a2398032b404675d8fa \
+    --hash=sha256:68f92839637a2aaca8ae124c3abf91f648d2fade50953ea8e81ec604ac05a771 \
+    --hash=sha256:e3ee1f49b62efbbb804f731f2bd602bd1f8b8d3cc13009f25d69955675f82407 \
+    --hash=sha256:51fe913a70fe9a7a0b193757ff977a9e96c82ae936ae388aec8990814fffdf9d \
+    --hash=sha256:df6f881c5695f472873d0979bab54261959b3174b6c98a71f6f8a43c3e088985 \
+    --hash=sha256:be647fbc60c18c0323b34479f80173879654894eec58ad061f4b1901e294d854 \
+    --hash=sha256:34ccf54fd9c1d5f4ba00073b81bc492a681f5437c62917fe29813f457564e312 \
+    --hash=sha256:ea11c865265e39a6019e2f0fe62743825127b3b7bc4815916f5d5121fd9b262b
+llvmlite==0.50.0 \
+    --hash=sha256:accfc36951230e0e694b41bbfc96ba554284e72f0eab2dde0cf273e4109e51ba \
+    --hash=sha256:c2b23236bd0d7ad56a94208263d791956f79c8c45f39458931df556206d4496a \
+    --hash=sha256:0225351ad77ea30501fc5b4c09ff6868169fde50c5a576cdfda1645091157616 \
+    --hash=sha256:a6ffde00d4be8772a24e3e8b3af6bf86a79e7cf066d944ef56136b3957d707dc \
+    --hash=sha256:6e8df54380110ea5e9127386e739d2b0829cc6dfa4a24a9195226336c91b06d5 \
+    --hash=sha256:d501e5103076b9a14be885d2574dc2f6793171aa54a853d1244e011d476f1399 \
+    --hash=sha256:7dde9836d144c446a303b57b2dd906c35308411eb07f1279c1db581d3d774048 \
+    --hash=sha256:425845f415a06dc50db08db033c6b568e0d85c4937e932c605a4d49e1514b2da \
+    --hash=sha256:987600ce6f7bd6d808f4bb0ea61a8eff2fd17cf32355691e801eb0a65a7304f0 \
+    --hash=sha256:33ddf12b1e12d7e551e1c1e6ca8087d0aacc931f480019eb33ef2ab77681da4d
