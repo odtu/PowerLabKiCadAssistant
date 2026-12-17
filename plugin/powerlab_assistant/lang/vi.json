@@ -238,5 +238,7 @@
  "Haiku": "Haiku",
  "Fable": "Fable",
  "Keep the panel above other windows": "Giữ bảng ở trên các cửa sổ khác",
- "KiCad isn't answering right now. Sending as soon as it does…": "KiCad hiện không phản hồi. Sẽ gửi ngay khi có phản hồi…"
+ "KiCad isn't answering right now. Sending as soon as it does…": "KiCad hiện không phản hồi. Sẽ gửi ngay khi có phản hồi…",
+ "Install the GitHub CLI (gh) with your system's package manager (see https://cli.github.com), then press Check again.": "Cài GitHub CLI (gh) bằng trình quản lý gói của hệ thống (xem https://cli.github.com), rồi nhấn Kiểm tra lại.",
+ "Claude changed the schematic. Use File → Revert in KiCad to see it. The panel can't reload it for you: the desktop's accessibility service or its Python bindings are missing (see the README).": "Claude đã thay đổi sơ đồ nguyên lý. Dùng File → Revert trong KiCad để xem. Bảng điều khiển không thể tự tải lại giúp bạn: thiếu dịch vụ trợ năng của màn hình nền hoặc các liên kết Python của nó (xem README)."
 }
