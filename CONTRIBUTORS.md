@@ -15,6 +15,10 @@ Thank you to everyone who has helped build PowerLab KiCad Assistant.
 
 Everyone who has sent a problem report from the panel. Most fixes started with one of them.
 
+- **BennyWong228** ([@BennyWong228](https://github.com/BennyWong228)): [#123](https://github.com/odtu/PowerLabKiCadAssistant/issues/123)
+- **ryanme321** ([@ryanme321](https://github.com/ryanme321)): [#124](https://github.com/odtu/PowerLabKiCadAssistant/issues/124)
+- **aaronw2** ([@aaronw2](https://github.com/aaronw2)): [#128](https://github.com/odtu/PowerLabKiCadAssistant/issues/128)
+
 ## Built on
 
 - [KiCAD-MCP-Server](https://github.com/mixelpixx/KiCAD-MCP-Server) by mixelpixx (MIT License): the KiCad tools Claude uses. The lab's fixes to it are in `patches/kicad-mcp.patch`.
