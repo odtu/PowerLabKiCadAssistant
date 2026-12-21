@@ -1735,6 +1735,28 @@ class McpPatchTests(unittest.TestCase):
         self.assertIn("elseif ((Get-McpBuildStamp) -ne (Get-PatchHash))", text)
         self.assertEqual(text.count("Save-McpBuildStamp"), 4)  # defined, and after each of the 3 builds
 
+    def test_installer_finds_npm_claude(self):
+        """An npm install of Claude Code puts claude.ps1 next to claude.cmd. Get-Command picked
+        the .ps1, and Start-Process (registering the kicad server) failed with "not a valid
+        Win32 application". The installer must only look for real programs."""
+        with open(os.path.join(ROOT, "install.ps1"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("Get-Command claude -CommandType Application", text)
+        if sys.platform != "win32" or not shutil.which("powershell"):
+            return
+        tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, tmp, True)
+        for name in ("claude.ps1", "claude.cmd"):
+            with open(os.path.join(tmp, name), "w") as f:
+                f.write("@echo off\n" if name.endswith(".cmd") else "exit 0\n")
+        env = dict(os.environ, PATH=tmp + os.pathsep + os.environ.get("PATH", ""))
+        found = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             "(Get-Command claude -CommandType Application -ErrorAction SilentlyContinue"
+             " | Select-Object -First 1).Source"],
+            env=env, capture_output=True, text=True, check=True).stdout.strip()
+        self.assertEqual(os.path.normcase(found), os.path.normcase(os.path.join(tmp, "claude.cmd")))
+
     def test_update_removes_files_an_older_patch_added(self):
         """Issue #105: updating to 1.4.0 failed with "tests/...: already exists in working
         directory". The checkout back to the pin leaves the files an older patch added as
