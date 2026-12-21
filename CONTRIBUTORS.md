@@ -10,6 +10,7 @@ Thank you to everyone who has helped build PowerLab KiCad Assistant.
 
 - **Selçuk DİNÇ** ([@selcukdinc](https://github.com/selcukdinc)): macOS support, with `install.sh`, the panel on macOS and KiCad's menus in any language ([#112](https://github.com/odtu/PowerLabKiCadAssistant/pull/112)); a faster panel on macOS and the permissions sheet ([#113](https://github.com/odtu/PowerLabKiCadAssistant/pull/113)); KiCad MCP fixes for sheet page numbers, global library tables and saved-board tools in live sessions ([#115](https://github.com/odtu/PowerLabKiCadAssistant/pull/115)); telling Claude how to save tokens ([#116](https://github.com/odtu/PowerLabKiCadAssistant/pull/116)); past conversations as transcripts that cost no tokens ([#117](https://github.com/odtu/PowerLabKiCadAssistant/pull/117)); the model picker with effort per model, the pin for floating, no false "Board changed" and the Dock icon ([#118](https://github.com/odtu/PowerLabKiCadAssistant/pull/118)); the design-rules skill split into parts ([#120](https://github.com/odtu/PowerLabKiCadAssistant/pull/120)).
 - **aaronw2** ([@aaronw2](https://github.com/aaronw2)): Linux support, with window control through AT-SPI, `install.sh` and `uninstall.sh` on Linux and the KiCad and XDG paths ([#126](https://github.com/odtu/PowerLabKiCadAssistant/pull/126)).
+- **Matthias** ([@ma-t-thias](https://github.com/ma-t-thias)): `install.ps1` working with Claude Code installed from npm ([#129](https://github.com/odtu/PowerLabKiCadAssistant/pull/129)).
 
 ## Problem reports
 
