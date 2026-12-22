@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "यहाँ से सेव नहीं हो सका। KiCad में Ctrl+S दबाएँ, फिर दोबारा भेजें।",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "स्कीमैटिक में बिना सेव किए बदलाव हैं। पहले सेव करें, ताकि Claude नवीनतम संस्करण पर काम करे और बाद का रीलोड कुछ खोए नहीं।",
  "Save & send": "सेव करें और भेजें",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad जवाब दे रहा है, लेकिन उसमें क्या खुला है यह पढ़ते समय पैनल विफल हो गया। कृपया बटन से रिपोर्ट भेजें: इसमें बताया जाता है कि पैनल कहाँ विफल हुआ, आपके प्रोजेक्ट के नामों के बिना।",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code के पास पिछली बातचीत अब नहीं है (वह पुरानी चैट हटा देता है), इसलिए यह उसे आपके पिछले प्रॉम्प्ट से जारी रखता है।",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code अचानक बंद हो गया (एग्ज़िट कोड {returncode})।",
  "Couldn't attach {value}: {exc}.": "{value} अटैच नहीं हो सका: {exc}।",

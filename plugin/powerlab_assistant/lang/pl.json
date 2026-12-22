@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "Nie udało się zapisać stąd. Naciśnij Ctrl+S w KiCad, a potem wyślij ponownie.",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "Schemat ma niezapisane zmiany. Najpierw zapisz, aby Claude pracował na najnowszej wersji, a późniejsze ponowne wczytanie niczego nie zgubiło.",
  "Save & send": "Zapisz i wyślij",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad odpowiada, ale w panelu wystąpił błąd podczas odczytywania tego, co jest w nim otwarte. Wyślij zgłoszenie przyciskiem: wskazuje ono, gdzie wystąpił błąd panelu, bez nazw z Twojego projektu.",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code nie ma już wcześniejszej rozmowy (usuwa stare czaty), więc kontynuuje ją na podstawie Twoich ostatnich promptów.",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code nieoczekiwanie się zatrzymał (kod wyjścia {returncode}).",
  "Couldn't attach {value}: {exc}.": "Nie udało się załączyć {value}: {exc}.",

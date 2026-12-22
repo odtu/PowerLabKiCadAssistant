@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "ここからは保存できませんでした。KiCad で Ctrl+S を押してから、もう一度送信してください。",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "回路図に未保存の変更があります。Claude が最新版で作業でき、後の再読み込みで何も失われないよう、先に保存してください。",
  "Save & send": "保存して送信",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad は応答していますが、KiCad で開いている内容を読み取る際にパネルでエラーが発生しました。ボタンから報告を送ってください。パネルのどこで失敗したかが記載され、プロジェクト内の名前は含まれません。",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code に以前の会話が残っていない（古いチャットは削除されます）ため、直近のプロンプトからチャットを続けます。",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code が予期せず停止しました（終了コード {returncode}）。",
  "Couldn't attach {value}: {exc}.": "{value} を添付できませんでした: {exc}。",

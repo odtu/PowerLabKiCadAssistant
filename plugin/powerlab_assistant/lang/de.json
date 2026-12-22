@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "Speichern von hier aus nicht möglich. Drücken Sie in KiCad Ctrl+S und senden Sie dann erneut.",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "Der Schaltplan hat ungespeicherte Änderungen. Speichern Sie zuerst, damit Claude mit der neuesten Version arbeitet und das anschließende Neuladen nichts verliert.",
  "Save & send": "Speichern & senden",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad antwortet, aber das Panel ist beim Lesen dessen, was in KiCad geöffnet ist, gescheitert. Bitte sende mit der Schaltfläche einen Bericht: Er zeigt, wo das Panel gescheitert ist, ohne die Namen aus deinem Projekt.",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code hat die frühere Unterhaltung nicht mehr (alte Chats werden gelöscht), daher wird sie anhand Ihrer letzten Prompts fortgesetzt.",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code wurde unerwartet beendet (Exit-Code {returncode}).",
  "Couldn't attach {value}: {exc}.": "{value} konnte nicht angehängt werden: {exc}.",

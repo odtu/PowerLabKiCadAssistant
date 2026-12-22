@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "Tidak dapat menyimpan dari sini. Tekan Ctrl+S di KiCad, lalu kirim lagi.",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "Schematic memiliki perubahan yang belum disimpan. Simpan dulu agar Claude bekerja pada versi terbaru dan pemuatan ulang sesudahnya tidak menghilangkan apa pun.",
  "Save & send": "Simpan & kirim",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad merespons, tetapi panel gagal saat membaca apa yang sedang terbuka di dalamnya. Silakan kirim laporan dengan tombol: laporan itu menunjukkan di mana panel gagal, tanpa nama-nama dari proyek Anda.",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code tidak lagi menyimpan percakapan sebelumnya (chat lama dihapus), jadi percakapan ini dilanjutkan dari prompt terakhir Anda.",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code berhenti tiba-tiba (kode keluar {returncode}).",
  "Couldn't attach {value}: {exc}.": "Tidak dapat melampirkan {value}: {exc}.",

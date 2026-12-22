@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "無法從這裡儲存。請在 KiCad 中按 Ctrl+S，然後重新傳送。",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "原理圖有未儲存的變更。請先儲存，讓 Claude 基於最新版本作業，之後重新載入也不會遺失任何內容。",
  "Save & send": "儲存並傳送",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad 有回應，但面板在讀取其中開啟的內容時發生錯誤。請用按鈕傳送回報：回報會說明面板在哪裡出錯，不包含您專案中的名稱。",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code 已不再保留先前的對話（它會刪除舊對話），因此將根據你最近的提示詞繼續。",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code 意外停止（結束代碼 {returncode}）。",
  "Couldn't attach {value}: {exc}.": "無法附加 {value}：{exc}。",
