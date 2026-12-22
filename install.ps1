@@ -216,7 +216,9 @@ if ($running -and -not $Update) {  # updating only replaces plugin files; KiCad 
 
 # ---- 2. Claude Code --------------------------------------------------------
 Say "2. Claude Code"
-$Claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
+# -CommandType Application: an npm install puts claude.ps1 next to claude.cmd, and PowerShell
+# would pick the .ps1, which Start-Process below can't run ("not a valid Win32 application").
+$Claude = (Get-Command claude -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1).Source
 if (-not $Claude -and (Test-Path "$env:USERPROFILE\.local\bin\claude.exe")) { $Claude = "$env:USERPROFILE\.local\bin\claude.exe" }
 if (-not $Claude -and $Update) { Fail "Claude Code is missing. Run install.ps1 without -Update." }
 if (-not $Claude) {

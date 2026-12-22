@@ -193,6 +193,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "Couldn't save from here. Press Ctrl+S in KiCad, then send again.",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.",
  "Save & send": "Save & send",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.",
  "Sign in": "Sign in",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code stopped unexpectedly (exit code {returncode}).",

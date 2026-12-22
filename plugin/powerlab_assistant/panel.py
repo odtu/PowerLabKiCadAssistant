@@ -984,10 +984,14 @@ class ClaudePanel(wx.Frame):
         evt.Skip()
 
     def snapshot(self):
+        """What KiCad has open, or None. The error is kept: it isn't always KiCad's (#128)."""
         try:
-            return self.source.snapshot()
-        except Exception:  # e.g. KiCad's API server is off or KiCad closed
+            snap = self.source.snapshot()
+        except Exception as exc:  # e.g. KiCad's API server is off or KiCad closed
+            self.snapshot_error = exc
             return None
+        self.snapshot_error = None
+        return snap
 
     def push_context(self):
         """Show what KiCad has open and selected (every second while the panel is shown)."""
@@ -1350,12 +1354,27 @@ class ClaudePanel(wx.Frame):
                 wx.CallLater(KICAD_WAIT_STEP_MS, self.safe, again)
             else:
                 self.sending = False
-                reason = getattr(self.source, "unreachable_reason", None)
-                self.problem("error", reason() if reason else (
-                    "Can't reach KiCad. Turn on Preferences → Plugins → Enable KiCad API, "
-                    "then reopen the panel."), "kicad not reachable")
+                self.kicad_wait_failed()
 
         wx.CallLater(KICAD_WAIT_STEP_MS, self.safe, again)
+
+    def kicad_wait_failed(self):
+        """The send gave up on KiCad. If KiCad answers a ping now, the snapshot failed on the
+        panel's own error (reading the windows, say), not on KiCad: say so, and put where it
+        failed into the report instead of "KiCad is busy" (#128). The exception's text stays
+        out: it may quote the project's paths."""
+        err = getattr(self, "snapshot_error", None)
+        detail = report.plugin_traceback(type(err), err, err.__traceback__, message=False) if err else ""
+        alive = getattr(self.source, "alive", None)
+        if err is not None and alive and alive():
+            self.problem("error", "KiCad is answering, but the panel failed while reading what it "
+                         "has open. Please send a report with the button: it says where the panel "
+                         "failed, without your project's names.", "kicad snapshot failed", detail)
+            return
+        reason = getattr(self.source, "unreachable_reason", None)
+        self.problem("error", reason() if reason else (
+            "Can't reach KiCad. Turn on Preferences → Plugins → Enable KiCad API, "
+            "then reopen the panel."), "kicad not reachable", detail)
 
     def launch(self, text, files=None, snap=None):
         """Start Claude on a message. files is given only when resending (see finished); snap

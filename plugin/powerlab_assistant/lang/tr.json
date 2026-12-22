@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "Buradan kaydedilemedi. KiCad'de Ctrl+S'ye basın, sonra yeniden gönderin.",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "Şematikte kaydedilmemiş değişiklikler var. Claude'un en son sürüm üzerinde çalışması ve sonraki yeniden yüklemenin hiçbir şeyi kaybettirmemesi için önce kaydedin.",
  "Save & send": "Kaydet ve gönder",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad cevap veriyor, ama panel KiCad'de neyin açık olduğunu okurken hata verdi. Lütfen düğmeyle bir rapor gönder: rapor, panelin nerede hata verdiğini gösterir, projendeki adları içermez.",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code önceki konuşmayı artık tutmuyor (eski sohbetleri siler), bu yüzden son istemlerinizden devam ediliyor.",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code beklenmedik şekilde durdu (çıkış kodu {returncode}).",
  "Couldn't attach {value}: {exc}.": "{value} eklenemedi: {exc}.",

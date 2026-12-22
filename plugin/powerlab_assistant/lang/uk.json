@@ -152,6 +152,7 @@
  "Couldn't save from here. Press Ctrl+S in KiCad, then send again.": "Не вдалося зберегти звідси. Натисніть Ctrl+S у KiCad і надішліть знову.",
  "The schematic has unsaved changes. Save first so Claude works on the latest version and the reload afterwards doesn't lose anything.": "У схемі є незбережені зміни. Спершу збережіть, щоб Claude працював з останньою версією, а подальше перезавантаження нічого не втратило.",
  "Save & send": "Зберегти й надіслати",
+ "KiCad is answering, but the panel failed while reading what it has open. Please send a report with the button: it says where the panel failed, without your project's names.": "KiCad відповідає, але в панелі сталася помилка під час читання того, що в ньому відкрито. Надішліть звіт за допомогою кнопки: у ньому вказано, де сталася помилка панелі, без назв із вашого проєкту.",
  "Claude Code no longer has the earlier conversation (it deletes old chats), so this continues it from your last prompts.": "Claude Code більше не має попередньої розмови (він видаляє старі чати), тому продовження будується з ваших останніх запитів.",
  "Claude Code stopped unexpectedly (exit code {returncode}).": "Claude Code несподівано зупинився (код виходу {returncode}).",
  "Couldn't attach {value}: {exc}.": "Не вдалося прикріпити {value}: {exc}.",
