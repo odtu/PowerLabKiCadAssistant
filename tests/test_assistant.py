@@ -442,7 +442,7 @@ class ChatHistoryTests(unittest.TestCase):
         wx.CallLater run at once and the final launch recorded."""
         from powerlab_assistant import panel as panel_mod
         panel = self.fake_panel()
-        for name in ("kicad_snapshot", "wait_for_kicad", "problem"):
+        for name in ("kicad_snapshot", "wait_for_kicad", "kicad_wait_failed", "problem"):
             setattr(type(panel), name, getattr(panel_mod.ClaudePanel, name))
         panel.problems, panel.sending, panel.safe = {}, False, lambda fn, *a: fn(*a)
         panel.retries = 0
@@ -486,6 +486,41 @@ class ChatHistoryTests(unittest.TestCase):
         self.assertEqual(panel.emitted[-1]["level"], "error")
         self.assertEqual(panel.emitted[-1]["text"], "busy hint")
         self.assertEqual(list(panel.problems.values())[0]["kind"], "kicad not reachable")
+
+    def snapshot_failing_panel(self, kicad_alive):
+        """A panel whose source.snapshot raises the panel's own error, with a project path in
+        its text, while KiCad answers pings (or doesn't)."""
+        panel, panel_mod = self.kicad_wait_panel([])
+        panel.snapshot = types.MethodType(panel_mod.ClaudePanel.snapshot, panel)
+
+        def snapshot():
+            raise KeyError("/home/someone/SecretBoard/SecretBoard.kicad_pcb")
+        panel.source.snapshot = snapshot
+        panel.source.alive = lambda: kicad_alive
+        return panel, panel_mod
+
+    def test_panel_error_is_not_reported_as_busy_kicad(self):
+        # #128: the panel's own error in the snapshot read as "KiCad is busy", with no trace.
+        panel, panel_mod = self.snapshot_failing_panel(kicad_alive=True)
+        with mock.patch.object(panel_mod, "KICAD_WAIT", 0):
+            panel.launch("Route it")
+        self.assertEqual(panel.started_with, [])
+        self.assertFalse(panel.sending)
+        self.assertIn("KiCad is answering", panel.emitted[-1]["text"])
+        problem = list(panel.problems.values())[0]
+        self.assertEqual(problem["kind"], "kicad snapshot failed")
+        self.assertTrue(problem["detail"].startswith("KeyError\n"))
+        self.assertIn("in snapshot", problem["detail"])  # where it failed
+        self.assertNotIn("SecretBoard", problem["detail"])  # never the project's names
+
+    def test_snapshot_error_with_kicad_down_keeps_the_hint(self):
+        panel, panel_mod = self.snapshot_failing_panel(kicad_alive=False)
+        with mock.patch.object(panel_mod, "KICAD_WAIT", 0):
+            panel.launch("Route it")
+        self.assertEqual(panel.emitted[-1]["text"], "busy hint")
+        problem = list(panel.problems.values())[0]
+        self.assertEqual(problem["kind"], "kicad not reachable")
+        self.assertNotIn("SecretBoard", problem["detail"])
 
     def test_board_saved_by_kicad_is_not_reported_as_changed_on_disk(self):
         """KiCad saving the board itself (or reloading it after a live-via-file edit) isn't a

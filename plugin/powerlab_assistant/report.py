@@ -57,11 +57,13 @@ def scrub(text):
     return text
 
 
-def plugin_traceback(exc_type, exc, tb):
-    """Only the frames from this plugin, so other code's details stay out."""
+def plugin_traceback(exc_type, exc, tb, message=True):
+    """Only the frames from this plugin, so other code's details stay out. message=False
+    leaves out the exception's text too, for errors that may quote a project's paths or names."""
     frames = [f for f in traceback.extract_tb(tb) if f.filename.startswith(PLUGIN_DIR)]
     lines = [f'  {os.path.basename(f.filename)}:{f.lineno} in {f.name}' for f in frames[-12:]]
-    return f"{exc_type.__name__}: {scrub(str(exc))[:300]}\n" + "\n".join(lines)
+    head = f"{exc_type.__name__}: {scrub(str(exc))[:300]}" if message else exc_type.__name__
+    return head + "\n" + "\n".join(lines)
 
 
 def _version(args):
