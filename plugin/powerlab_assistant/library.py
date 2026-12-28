@@ -19,6 +19,7 @@ from .common import find_gh, run_quiet
 LIBRARY_DIRS = ("symbols", "footprints", "3dmodels")
 STANDARDS = os.path.join("HowToCreateNewDesign", "DesignRules.md")
 CHECKER = os.path.join("tools", "check_library.py")
+DATASHEET_LISTS = "footprints/datasheet_checks/"  # <Library>.json: pads read from the maker's drawings
 KICAD_CONFIG = config.KICAD_CONFIG
 
 
@@ -45,6 +46,20 @@ def library_context():
         "footprints/<Library>.pretty/<Footprint>.kicad_mod, 3D models under "
         "3dmodels/powerlab.3dshapes/<Category>/<Subcategory>/, referenced as "
         "${METUPOWERLAB_3D}/<Category>/<Subcategory>/<file>.step.",
+        "Every footprint you add or change needs an entry in "
+        f"{os.path.join(path, 'footprints', 'datasheet_checks')}{os.sep}<Library>.json, or the lab's "
+        "check and the pull request fail (DesignRules.md, 'Datasheet check', has the format). Load the "
+        "powerlab-datasheet-lookup skill, open the maker's package or land pattern drawing for the exact "
+        "part and read each pad's number and position from the rendered page; write the entry from that "
+        "reading before you look at the footprint's own numbers, never from the footprint, a script's "
+        "output or a ready-made footprint. Watch for bottom views (mirror them) and for pin 1. If the "
+        "check reports a difference, look at the drawing again and fix whichever is wrong. If you can't "
+        "get the drawing, tell the user the footprint isn't checked; don't make an entry up.",
+        "A new part on a footprint that already exists: compare its own drawing with that footprint "
+        "before linking it. Makers number the same package differently (crystals, SOT-23). Compare the "
+        "symbol's pin names with the datasheet's pin table too: the check can't do that.",
+        "After changing library parts, run the check with KiCad's Python on the changed files: "
+        f"{CHECKER} <files>, in the clone.",
         "Register a new library in KiCad's global tables with the path variables, e.g. "
         "${METUPOWERLAB_SYMBOLS}/<Library>.kicad_sym and ${METUPOWERLAB_FOOTPRINTS}/<Library>.pretty, "
         "never with an absolute path.",
@@ -271,7 +286,18 @@ def run_checker(path, files):
 def _check_target(rel):
     if rel.endswith(".kicad_sym") or rel.endswith(".kicad_mod"):
         return rel
+    if rel.startswith(DATASHEET_LISTS) and rel.endswith(".json"):
+        return rel
     return ""
+
+
+def with_datasheet_lists(chosen, changed):
+    """The chosen files, plus the changed datasheet list of every chosen footprint: without its
+    entry the pull request's check fails."""
+    have = {f["path"] for f in chosen}
+    lists = {DATASHEET_LISTS + f["path"].split("/")[1][:-len(".pretty")] + ".json"
+             for f in chosen if f["path"].endswith(".kicad_mod")}
+    return chosen + [f for f in changed if f["path"] in lists - have]
 
 
 def build_commit(path, paths, message, login):

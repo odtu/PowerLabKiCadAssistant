@@ -1222,7 +1222,8 @@ class ClaudePanel(wx.Frame):
 
     def msg_share_submit(self, msg):
         chosen = set(msg.get("paths", []))
-        files = [f for f in self.share_files if f["path"] in chosen]
+        files = library.with_datasheet_lists([f for f in self.share_files if f["path"] in chosen],
+                                             self.share_files)
         login = msg.get("login", "")
         if not files or not login or self.sharing:
             return  # nothing chosen, or a share is already running (pressing twice made duplicate PRs)
