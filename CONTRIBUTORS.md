@@ -19,6 +19,7 @@ Everyone who has sent a problem report from the panel. Most fixes started with o
 - **BennyWong228** ([@BennyWong228](https://github.com/BennyWong228)): [#123](https://github.com/odtu/PowerLabKiCadAssistant/issues/123)
 - **ryanme321** ([@ryanme321](https://github.com/ryanme321)): [#124](https://github.com/odtu/PowerLabKiCadAssistant/issues/124)
 - **aaronw2** ([@aaronw2](https://github.com/aaronw2)): [#128](https://github.com/odtu/PowerLabKiCadAssistant/issues/128)
+- **Smetronic** ([@smetronic](https://github.com/smetronic)): [#131](https://github.com/odtu/PowerLabKiCadAssistant/issues/131)
 
 ## Built on
 

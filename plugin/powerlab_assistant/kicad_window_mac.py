@@ -686,9 +686,8 @@ def menu_command(window, top, item):
         + ("\n" + give_back if give_back else ""))
 
 
-# On macOS, KiCad asks "Revert '<file>' to last version saved?" with Yes and No (a native
-# alert) where Windows has a Revert button. Yes is clicked only on a dialog whose text is
-# that question.
+# KiCad asks "Revert '<file>' to last version saved?" with Yes and No, on every platform (a
+# native alert on macOS). Yes is clicked only on a dialog whose text is that question.
 CONFIRMS = {"Revert": ("Revert '%s' (and all sub-sheets) to last version saved?",
                        "Revert '%s' to last version saved?")}
 WINDOW_SEP, ITEM_SEP = "\x1d", "\x1e"
