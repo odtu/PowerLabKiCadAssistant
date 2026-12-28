@@ -20,6 +20,7 @@ LIBRARY_DIRS = ("symbols", "footprints", "3dmodels")
 STANDARDS = os.path.join("HowToCreateNewDesign", "DesignRules.md")
 CHECKER = os.path.join("tools", "check_library.py")
 DATASHEET_LISTS = "footprints/datasheet_checks/"  # <Library>.json: pads read from the maker's drawings
+PIN_LISTS = "symbols/datasheet_checks/"  # <Library>.json: pin tables read from the maker's documents
 KICAD_CONFIG = config.KICAD_CONFIG
 
 
@@ -56,8 +57,14 @@ def library_context():
         "check reports a difference, look at the drawing again and fix whichever is wrong. If you can't "
         "get the drawing, tell the user the footprint isn't checked; don't make an entry up.",
         "A new part on a footprint that already exists: compare its own drawing with that footprint "
-        "before linking it. Makers number the same package differently (crystals, SOT-23). Compare the "
-        "symbol's pin names with the datasheet's pin table too: the check can't do that.",
+        "before linking it. Makers number the same package differently (crystals, SOT-23).",
+        "Every symbol with named pins, and every IC, transistor, diode, LED and crystal, needs an entry in "
+        f"{os.path.join(path, 'symbols', 'datasheet_checks')}{os.sep}<Library>.json (DesignRules.md, "
+        "'Pin table check', has the format): all pin numbers and names of the exact package, read from the "
+        "maker's pin table on the rendered page, never copied from the symbol or a ready-made one. The "
+        "check compares the symbol with it; on a difference, look at the page again and fix whichever is "
+        "wrong. Look at bars (active low), pin types and diode polarity yourself: the check doesn't see "
+        "them. If the clone has no such folder yet, it needs a sync first.",
         "After changing library parts, run the check with KiCad's Python on the changed files: "
         f"{CHECKER} <files>, in the clone.",
         "Register a new library in KiCad's global tables with the path variables, e.g. "
@@ -286,17 +293,19 @@ def run_checker(path, files):
 def _check_target(rel):
     if rel.endswith(".kicad_sym") or rel.endswith(".kicad_mod"):
         return rel
-    if rel.startswith(DATASHEET_LISTS) and rel.endswith(".json"):
+    if rel.startswith((DATASHEET_LISTS, PIN_LISTS)) and rel.endswith(".json"):
         return rel
     return ""
 
 
 def with_datasheet_lists(chosen, changed):
-    """The chosen files, plus the changed datasheet list of every chosen footprint: without its
-    entry the pull request's check fails."""
+    """The chosen files, plus the changed datasheet list of every chosen footprint and symbol
+    library: without its entry the pull request's check fails."""
     have = {f["path"] for f in chosen}
     lists = {DATASHEET_LISTS + f["path"].split("/")[1][:-len(".pretty")] + ".json"
              for f in chosen if f["path"].endswith(".kicad_mod")}
+    lists |= {PIN_LISTS + f["path"].split("/")[-1][:-len(".kicad_sym")] + ".json"
+              for f in chosen if f["path"].endswith(".kicad_sym")}
     return chosen + [f for f in changed if f["path"] in lists - have]
 
 

@@ -3553,10 +3553,21 @@ class ContributeCommandTests(unittest.TestCase):
         self.assertEqual(library.with_datasheet_lists([sym], changed), [sym])
         self.assertEqual(library.with_datasheet_lists([mod], [mod]), [mod])
 
+    def test_pin_table_goes_with_its_symbol_library(self):
+        mod = {"status": "??", "path": "footprints/METUPowerLab_A.pretty/X.kicad_mod"}
+        sym = {"status": "M", "path": "symbols/METUPowerLab_A.kicad_sym"}
+        mine = {"status": "M", "path": "symbols/datasheet_checks/METUPowerLab_A.json"}
+        other = {"status": "M", "path": "symbols/datasheet_checks/METUPowerLab_B.json"}
+        changed = [mod, sym, mine, other]
+        self.assertEqual(library.with_datasheet_lists([sym], changed), [sym, mine])
+        self.assertEqual(library.with_datasheet_lists([sym, mine], changed), [sym, mine])
+        self.assertEqual(library.with_datasheet_lists([mod], changed), [mod])
+
     def test_checker_gets_symbols_footprints_and_datasheet_lists(self):
-        for path in ("symbols/A.kicad_sym", "footprints/A.pretty/X.kicad_mod", "footprints/datasheet_checks/A.json"):
+        for path in ("symbols/A.kicad_sym", "footprints/A.pretty/X.kicad_mod", "footprints/datasheet_checks/A.json",
+                     "symbols/datasheet_checks/A.json"):
             self.assertEqual(library._check_target(path), path)
-        for path in ("3dmodels/a.step", "metadata.json", "footprints/other.json"):
+        for path in ("3dmodels/a.step", "metadata.json", "footprints/other.json", "symbols/other.json"):
             self.assertEqual(library._check_target(path), "")
 
     def test_claude_is_told_to_record_the_drawing(self):
@@ -3568,6 +3579,8 @@ class ContributeCommandTests(unittest.TestCase):
             config.library_path = saved
         self.assertIn("datasheet_checks", text)
         self.assertIn("never from the footprint", text)
+        self.assertIn(os.path.join("symbols", "datasheet_checks"), text)
+        self.assertIn("never copied from the symbol", text)
 
     def test_error_line_skips_usage_text(self):
         out = ("the `--remote` flag is unsupported when a repository argument is provided\n\n"
