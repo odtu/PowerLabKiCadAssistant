@@ -12,13 +12,13 @@ Problem reports from the panel arrive as public issues on odtu/PowerLabKiCadAssi
 
 1. Fix the problem, verify it, and commit the fix to `test` and push it, with `Fixes #N` in the commit message. GitHub closes the issue when that commit reaches `main` in a release.
 2. **Always reply on the issue** after a fix: what went wrong, which commit fixed it, how it was verified, and what the reporter must do to get it (usually: pull, close KiCad, rerun `install.ps1`).
-3. **Post replies as `github-actions[bot]`, never under a maintainer's personal account.** Don't use a GitHub tool or `gh issue comment` that posts as the signed-in user. Write the reply to a file and run the `reply-to-issue.yml` workflow:
+3. **Post replies from the maintainer's own account** (the signed-in `gh` user), not as `github-actions[bot]`: a bot's answer looks impersonal to the reporter. Write the reply to a file and post it:
 
    ```powershell
-   gh workflow run reply-to-issue.yml -R odtu/PowerLabKiCadAssistant -f issue=N -F body=@reply.md
+   gh issue comment N -R odtu/PowerLabKiCadAssistant --body-file reply.md
    ```
 
-   Add `-f close=true` to close the issue too. Use `-F body=@file`: Windows PowerShell 5.1 mangles quotes in inline arguments. After the run, check the comment author is `github-actions[bot]`.
+   Use `--body-file`: Windows PowerShell 5.1 mangles quotes in inline arguments. To close the issue too, run `gh issue close N -R odtu/PowerLabKiCadAssistant` afterwards. (`reply-to-issue.yml` still posts as the bot; don't use it for replies.)
 4. Issues and replies are public. Never quote project, board, sheet or part names, net names or file contents from a user's design in a reply.
 
 ## Automatic issue fixing

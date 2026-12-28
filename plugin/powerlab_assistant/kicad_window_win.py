@@ -10,6 +10,8 @@ import ctypes
 import ctypes.wintypes as wt
 import os
 
+from .kicad_window_mac import dialog_choice
+
 user32 = ctypes.windll.user32
 user32.GetWindowTextLengthW.argtypes = [wt.HWND]
 user32.GetWindowTextW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
@@ -23,6 +25,7 @@ user32.GetMenuItemID.restype = wt.UINT
 user32.GetMenuStringW.argtypes = [wt.HMENU, wt.UINT, wt.LPWSTR, ctypes.c_int, wt.UINT]
 user32.PostMessageW.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM]
 user32.GetWindowThreadProcessId.argtypes = [wt.HWND, ctypes.POINTER(wt.DWORD)]
+user32.GetClassNameW.argtypes = [wt.HWND, wt.LPWSTR, ctypes.c_int]
 user32.GetForegroundWindow.restype = wt.HWND
 
 WM_COMMAND = 0x0111
@@ -298,13 +301,33 @@ def restore_clipboard(items, owner):
         user32.CloseClipboard()
 
 
+def window_class(hwnd):
+    buf = ctypes.create_unicode_buffer(256)
+    user32.GetClassNameW(hwnd, buf, 256)
+    return buf.value
+
+
 def click_dialog_button(owner_pid, labels):
-    """Click a button labelled one of `labels` in a dialog of the given process."""
+    """Click a button labelled one of `labels` in a dialog of the given process, or Yes on
+    its confirmation question (kicad_window_mac.CONFIRMS): File > Revert's has Yes and No.
+
+    Only real buttons count: the question is split into one static text per line, and with a
+    long path the first line is just "Revert" (#131)."""
+    dialogs, handles = [], []
     for hwnd in top_windows():
         if window_pid(hwnd) != owner_pid:
             continue
+        texts, buttons = [], {}
         for child in child_windows(hwnd):
-            if window_text(child).replace("&", "") in labels:
-                user32.PostMessageW(child, BM_CLICK, 0, 0)
-                return True
-    return False
+            kind, text = window_class(child), window_text(child)
+            if kind == "Button":
+                buttons[text.replace("&", "")] = child
+            elif kind == "Static" and text:
+                texts.append(text)
+        dialogs.append((" ".join(texts), list(buttons)))
+        handles.append(buttons)
+    choice = dialog_choice(dialogs, labels, {})
+    if not choice:
+        return False
+    index, button = choice
+    return bool(user32.PostMessageW(handles[index - 1][button], BM_CLICK, 0, 0))

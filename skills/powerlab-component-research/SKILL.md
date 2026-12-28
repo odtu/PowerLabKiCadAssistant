@@ -114,7 +114,11 @@ and price):
   Value as the library has them (`powerlab-pcb-design-rules`).
 - **Not in the lab library:** offer to make the symbol and footprint in the user's library clone, following
   `HowToCreateNewDesign/DesignRules.md` in that clone, with pins and pads from the datasheet's pin table and package
-  drawing (and `search_parts_registry` for a verified ready-made footprint to compare against). The panel's **Share**
-  sends new parts to the lab library for review; say that pinouts and pad sizes must be checked against the datasheet
-  before sharing.
+  drawing (and `search_parts_registry` for a verified ready-made footprint to compare against). Every new or changed
+  footprint also needs its entry in `footprints/datasheet_checks/<Library>.json`: pad numbers and positions read from
+  the maker's drawing with `powerlab-datasheet-lookup`, never copied from the footprint. Run `tools/check_library.py`
+  on the changed files; the panel's **Share** runs it too and doesn't send a footprint without an entry. Say which
+  drawing (document, page) you read, and that the user should still look at the symbol's pin names.
+- **Its package is in the lab library, for another part:** compare the new part's own drawing with that footprint
+  before linking it; makers number the same package differently (crystals, SOT-23).
 - Changing a part on a placed board: its footprint may differ; say what moves before replacing it.

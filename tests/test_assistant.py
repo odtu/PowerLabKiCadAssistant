@@ -3542,6 +3542,33 @@ class ContributeCommandTests(unittest.TestCase):
         pr = next(c for c in calls if c[1:3] == ["pr", "create"])
         self.assertIn("someone:" + push[-1].split("refs/heads/")[1], pr)
 
+    def test_datasheet_list_goes_with_its_footprint(self):
+        mod = {"status": "??", "path": "footprints/METUPowerLab_A.pretty/X.kicad_mod"}
+        sym = {"status": "M", "path": "symbols/METUPowerLab_A.kicad_sym"}
+        mine = {"status": "M", "path": "footprints/datasheet_checks/METUPowerLab_A.json"}
+        other = {"status": "M", "path": "footprints/datasheet_checks/METUPowerLab_B.json"}
+        changed = [mod, sym, mine, other]
+        self.assertEqual(library.with_datasheet_lists([mod], changed), [mod, mine])
+        self.assertEqual(library.with_datasheet_lists([mod, mine], changed), [mod, mine])
+        self.assertEqual(library.with_datasheet_lists([sym], changed), [sym])
+        self.assertEqual(library.with_datasheet_lists([mod], [mod]), [mod])
+
+    def test_checker_gets_symbols_footprints_and_datasheet_lists(self):
+        for path in ("symbols/A.kicad_sym", "footprints/A.pretty/X.kicad_mod", "footprints/datasheet_checks/A.json"):
+            self.assertEqual(library._check_target(path), path)
+        for path in ("3dmodels/a.step", "metadata.json", "footprints/other.json"):
+            self.assertEqual(library._check_target(path), "")
+
+    def test_claude_is_told_to_record_the_drawing(self):
+        saved = config.library_path
+        config.library_path = lambda: "C:/lib"
+        try:
+            text = library.library_context()
+        finally:
+            config.library_path = saved
+        self.assertIn("datasheet_checks", text)
+        self.assertIn("never from the footprint", text)
+
     def test_error_line_skips_usage_text(self):
         out = ("the `--remote` flag is unsupported when a repository argument is provided\n\n"
                "Usage:  gh repo fork [<repository>] [-- <gitflags>...] [flags]\n\nFlags:\n"

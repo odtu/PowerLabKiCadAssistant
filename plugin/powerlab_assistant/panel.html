@@ -1536,7 +1536,7 @@ function showShare(e) {
     return;
   }
   const status = s => t({ '??': 'new', A: 'new', M: 'edit', D: 'del', R: 'move' }[s] || s);
-  const libs = [...new Set(files.map(f => (f.path.split('/')[1] || '').replace(/\.(kicad_sym|pretty)$/, '')).filter(Boolean))];
+  const libs = [...new Set(files.map(f => (f.path.split('/')[1] || '').replace(/\.(kicad_sym|pretty)$/, '')).filter(l => l && l !== 'datasheet_checks'))];
   const check = e.check;
   const checkHtml = !check
     ? '<p class="small">' + t('Your library copy has no standards check yet; the pull request is checked on GitHub.') + '</p>'
