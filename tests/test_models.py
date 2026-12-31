@@ -1,7 +1,11 @@
 """The model picker: family aliases that run the newest model, and an effort per model."""
 
 import os
+import re
+import shutil
+import subprocess
 import sys
+import tempfile
 import types
 import unittest
 
@@ -56,6 +60,84 @@ class AliasTests(unittest.TestCase):
         result = {"modelUsage": {"claude-haiku-5-5": {"outputTokens": 900},
                                  "claude-opus-5-5": {"outputTokens": 100}}}
         self.assertEqual(usage.models(result, "opus"), ("claude-opus-5-5", ["claude-haiku-5-5"]))
+
+
+class NewModelTests(unittest.TestCase):
+    """Opus 5.6 comes with Claude Code 2.1.354: an older one's `opus` alias runs Opus 5.5."""
+
+    def test_picker_forgets_the_old_version_after_a_panel_update(self):
+        settings = {"resolved": {"opus": "claude-opus-5-5", "haiku": "claude-haiku-4-5-20251001"}}
+        self.assertTrue(models.forget_versions(settings, "1.8.0"))
+        self.assertEqual(models.label("opus", settings["resolved"]), "Opus")
+        self.assertEqual(effort("haiku", settings), "")  # Haiku 4.5 still gets no effort
+        settings["resolved"]["opus"] = "claude-opus-5-6"  # the next message's init reports it
+        self.assertFalse(models.forget_versions(settings, "1.8.0"))
+        self.assertEqual(models.label("opus", settings["resolved"]), "Opus 5.6")
+
+    def run_ps(self, before, after, update=True, updates=True):
+        """install.ps1's functions with a stand-in claude.cmd: (output, was it updated?)."""
+        with open(os.path.join(ROOT, "install.ps1"), encoding="utf-8") as f:
+            text = f.read()
+        wanted = re.search(r'(?m)^\$ClaudeWanted = ".*"$', text).group(0)
+        functions = "\n".join(re.search(rf"(?ms)^function {name}\b.*?^\}}", text).group(0)
+                              for name in ("Get-ClaudeVersion", "Update-Claude"))
+        with tempfile.TemporaryDirectory() as tmp:
+            claude, state = os.path.join(tmp, "claude.cmd"), os.path.join(tmp, "updated")
+            with open(claude, "w") as f:
+                f.write("@echo off\n"
+                        f'if "%1"=="update" (echo x> "{state}" & exit /b {0 if updates else 1})\n'
+                        f'if exist "{state}" echo {after}\nif not exist "{state}" echo {before}\n')
+            script = os.path.join(tmp, "t.ps1")
+            with open(script, "w") as f:
+                f.write('$ErrorActionPreference = "Stop"\n' + wanted + "\n"
+                        "function Ok($t) { Write-Host \"OK $t\" }\n"
+                        "function Warn($t) { Write-Host \"WARN $t\" }\n"
+                        "function Ask($q) { Write-Host \"ASK $q\"; return $false }\n"
+                        f"$Update = ${str(update).lower()}\n$Claude = '{claude}'\n"
+                        + functions + "\nUpdate-Claude\nWrite-Host DONE\n")
+            run = subprocess.run(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", script],
+                                 capture_output=True, text=True, timeout=120)
+            self.assertIn("DONE", run.stdout, run.stdout + run.stderr)
+            return run.stdout, os.path.exists(state)
+
+    @unittest.skipUnless(sys.platform == "win32", "PowerShell")
+    def test_installer_updates_an_old_claude_code(self):
+        out, updated = self.run_ps("2.1.325 (Claude Code)", "2.1.358 (Claude Code)")
+        self.assertTrue(updated)
+        self.assertIn("OK Claude Code updated to 2.1.358", out)
+        self.assertFalse(self.run_ps("2.1.354 (Claude Code)", "")[1])  # new enough
+        self.assertFalse(self.run_ps("no idea", "")[1])
+        out, updated = self.run_ps("2.1.325 (Claude Code)", "", update=False)
+        self.assertIn("ASK Claude Code 2.1.325", out)  # a normal install asks first
+        self.assertFalse(updated)
+        out, _ = self.run_ps("2.1.325", "2.1.325", updates=False)  # updates blocked or offline
+        self.assertIn("WARN Claude Code is still at 2.1.325", out)
+
+    def test_install_sh_does_the_same(self):
+        with open(os.path.join(ROOT, "install.sh"), encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn('ok "Claude Code at $CLAUDE"\nupdate_claude\n', text)
+        bash = shutil.which("bash")
+        if sys.platform == "win32" or not bash:
+            return
+        functions = "claude_version() {" + text.split("claude_version() {", 1)[1].split("temp_file() {", 1)[0]
+        wanted = next(line for line in text.splitlines() if line.startswith("CLAUDE_WANTED="))
+        for before, after, says in (("2.1.325 (Claude Code)", "2.1.358 (Claude Code)", "OK Claude Code updated to 2.1.358"),
+                                    ("2.1.354 (Claude Code)", "", ""), ("no idea", "", ""),
+                                    ("2.1.325", "2.1.325", "WARN Claude Code is still at 2.1.325")):
+            with self.subTest(before=before, after=after), tempfile.TemporaryDirectory() as tmp:
+                claude, state = os.path.join(tmp, "claude"), os.path.join(tmp, "updated")
+                with open(claude, "w") as f:
+                    f.write(f"#!/bin/bash\nif [ \"$1\" = update ]; then touch '{state}'; exit 1; fi\n"
+                            f"if [ -e '{state}' ]; then echo '{after}'; else echo '{before}'; fi\n")
+                os.chmod(claude, 0o755)
+                script = (f"set -euo pipefail\nROOT='{ROOT}'\nCLAUDE='{claude}'\n{wanted}\n"
+                          'ok() { echo "OK $*"; }\nwarn() { echo "WARN $*"; }\nask() { return 0; }\n'
+                          + functions + "\nupdate_claude\necho DONE\n")
+                run = subprocess.run([bash, "-c", script], capture_output=True, text=True)
+                self.assertIn("DONE", run.stdout, run.stdout + run.stderr)
+                self.assertIn(says, run.stdout)
+                self.assertEqual(os.path.exists(state), bool(says))
 
 
 class EffortTests(unittest.TestCase):

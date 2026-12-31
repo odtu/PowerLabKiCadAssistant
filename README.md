@@ -8,7 +8,7 @@
 
 [![KiCad 10](https://img.shields.io/badge/KiCad-10.0%2B-314CB0?logo=kicad&logoColor=white)](https://www.kicad.org/)
 [![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.7.2-2ea44f)](plugin/powerlab_assistant/config.py)
+[![Version](https://img.shields.io/badge/version-1.8.0-2ea44f)](plugin/powerlab_assistant/config.py)
 [![Tests](https://github.com/odtu/PowerLabKiCadAssistant/actions/workflows/tests.yml/badge.svg)](https://github.com/odtu/PowerLabKiCadAssistant/actions/workflows/tests.yml)
 [![License: CERN-OHL-S-2.0](https://img.shields.io/badge/license-CERN--OHL--S--2.0-blue)](LICENSE)
 
@@ -238,7 +238,7 @@ Click the **PowerLab Assistant** button on the toolbar of the PCB Editor or the 
 
 The panel shows each step Claude takes, plus any images it renders.
 
-- **Models:** the model picker under the input box switches between Claude models. The default is **Opus 5.5 at high effort**. To change the effort, set `"effort"` (`low`, `medium`, `high`, `xhigh` or `max`) in `%APPDATA%\PowerLabKiCadAssistant\settings.json`.
+- **Models:** the model picker under the input box switches between Claude models. Each entry runs the newest model of its family that your Claude Code and plan offer. The default is **Opus at high effort**: Opus 5.6 from Claude Code 2.1.354 on (the panel's Update button updates an older one). To change the effort, set `"effort"` (`low`, `medium`, `high`, `xhigh` or `max`) in `%APPDATA%\PowerLabKiCadAssistant\settings.json`.
 - **Languages:** the language picker beside it sets the panel's language and the language Claude replies in: English, Türkçe, 简体中文, 繁體中文, Deutsch, Français, Español, Português (Brasil), Italiano, Polski, Русский, Українська, العربية, فارسی, हिन्दी, 日本語, 한국어, Tiếng Việt and Bahasa Indonesia. It starts in Windows' display language (English if that isn't one of them). The translations are machine-made; corrections are welcome as issues or pull requests to `plugin/powerlab_assistant/lang/`.
 - **Continuing a chat:** the chat is kept per project. When you come back to it later, Claude gets your last three prompts and looks at the project again, instead of reading the whole earlier conversation, which saves a lot of tokens. It reads the earlier chat only if it can't tell how to continue. The same happens once a chat gets very long.
 - **Attachments:** attach screenshots, datasheets (PDF) or other files with the 📎 button, or paste or drop them into the input box. Pasted and dropped files are kept for a week in `%TEMP%\PowerLabAssistant\attachments`.
@@ -282,13 +282,13 @@ The panel keeps your library clone up to date. When new parts are merged on GitH
 
 Claude creates library parts in your clone, following [`HowToCreateNewDesign/DesignRules.md`](https://github.com/odtu/PowerLabKiCadLibraries/blob/main/HowToCreateNewDesign/DesignRules.md). When you have new or changed parts, the bar offers **Share**. Share:
 
-1. Runs the lab's standards check on your changes. It compares each new or changed footprint with the pad positions Claude read from the maker's drawing (`footprints/datasheet_checks/`); a footprint without that entry can't be shared.
+1. Runs the lab's standards check on your changes. It compares each new or changed footprint with the pad positions Claude read from the maker's drawing (`footprints/datasheet_checks/`); a footprint without that entry can't be shared. Symbols with named pins are compared the same way with the maker's pin table (`symbols/datasheet_checks/`).
 2. Shows exactly which library files will be sent.
 3. Opens a pull request from your GitHub account.
 
 The same checks run on the pull request. For lab members (write access), it **merges automatically once they pass**, and everyone gets the parts with the next **Update**. Pull requests from others wait for a maintainer.
 
-The checks can't confirm that the drawing was read correctly, nor that the symbol's pin names match the datasheet, so look at those before you share. On GitHub, the `hold` label keeps a pull request open for review. Only files under `symbols/`, `footprints/` and `3dmodels/` are ever shared.
+The checks can't confirm that the drawing and the pin table were read correctly, so look at those before you share. On GitHub, the `hold` label keeps a pull request open for review. Only files under `symbols/`, `footprints/` and `3dmodels/` are ever shared.
 
 ## Reporting problems
 

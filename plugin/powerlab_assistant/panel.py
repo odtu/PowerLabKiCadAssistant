@@ -572,6 +572,8 @@ class ClaudePanel(wx.Frame):
         self.capturing = False
         self.sending = False
         self.settings = config.settings()
+        if models.forget_versions(self.settings, config.VERSION):
+            config.save_settings(self.settings)
         self.lang = i18n.current(self.settings)  # the panel's text and Claude's replies
         self.ready = False
         self.pending = []
