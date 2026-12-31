@@ -8,7 +8,8 @@
 
   Steps:
     1. Checks KiCad 10, git and Node.js.
-    2. Claude Code (official installer) if missing.
+    2. Claude Code (official installer) if missing; updated (claude update) if it's
+       older than the version whose newest Opus is 5.6.
     3. KiCad MCP server (mixelpixx/KiCAD-MCP-Server, pinned version) and its
        Python packages in KiCad's own Python; numba for the PowerLab router in
        a folder of its own (pinned wheels, KiCad's NumPy left alone).
@@ -17,7 +18,8 @@
     6. Optionally GitHub CLI, for sharing libraries and filing reports.
 
   -Update (used by the panel's Update button) asks nothing: it refreshes the
-  plugin files and, only if its pinned version changed, the KiCad MCP server.
+  plugin files and, only if its pinned version changed, the KiCad MCP server, and
+  updates Claude Code if it's too old for Opus 5.6.
   The library, KiCad settings and GitHub setup are left alone.
 
 .EXAMPLE
@@ -39,6 +41,9 @@ $AppData = Join-Path $env:APPDATA "PowerLabKiCadAssistant"
 $LocalData = Join-Path $env:LOCALAPPDATA "PowerLabKiCadAssistant"
 $McpRepo = "https://github.com/mixelpixx/KiCAD-MCP-Server.git"
 $LibraryRepo = "https://github.com/odtu/PowerLabKiCadLibraries.git"
+# The panel runs Claude Code's newest Opus and Sonnet; from this version on that is 5.6.
+# The panel's headless runs don't update Claude Code. install.sh reads this line too.
+$ClaudeWanted = "2.1.354"
 $SkillsDir = Join-Path $env:USERPROFILE ".claude\skills"
 # numba for the PowerLab router's compiled search: name, version, SHA-256 of the cp311
 # win_amd64 wheel (KiCad 10's Python 3.11), from PyPI. numba 0.68 takes NumPy 1.22-2.5.
@@ -67,6 +72,30 @@ function Probe($exe, [string[]]$arguments) {
     try { & $exe @arguments *> $null; return $LASTEXITCODE }
     catch { return 1 }
     finally { $ErrorActionPreference = $saved }
+}
+function Get-ClaudeVersion {
+    # "2.1.354 (Claude Code)" -> [version]; $null if it doesn't say.
+    $saved = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try { if ("$(& $Claude --version)" -match '(\d+\.\d+\.\d+)') { return [version]$Matches[1] } }
+    catch { }
+    finally { $ErrorActionPreference = $saved }
+    return $null
+}
+function Update-Claude {
+    # Claude Code's own updater, which keeps to the user's update settings. Never stops the
+    # install: the panel also works with an older Claude Code, on an older Opus.
+    $version = Get-ClaudeVersion
+    if (-not $version -or $version -ge [version]$ClaudeWanted) { return }
+    if (-not $Update -and -not (Ask "Claude Code $version is too old for Opus 5.6 (needs $ClaudeWanted). Update it now?")) { return }
+    Write-Host "  Updating Claude Code $version (for Opus 5.6)..."
+    try {
+        $p = Start-Process -FilePath $Claude -ArgumentList "update" -NoNewWindow -PassThru
+        if (-not $p.WaitForExit(600000)) { $p.Kill() }
+    } catch { Warn $_.Exception.Message }
+    $version = Get-ClaudeVersion
+    if ($version -and $version -ge [version]$ClaudeWanted) { Ok "Claude Code updated to $version" }
+    else { Warn "Claude Code is still at $version, so the panel stays on an older Opus. To get Opus 5.6, run:  claude update" }
 }
 function Save-Config {
     # Written after each step, so an interrupted install still leaves usable settings.
@@ -229,6 +258,7 @@ if (-not $Claude) {
     } else { Fail "Claude Code is required." }
 }
 Ok "Claude Code at $Claude"
+Update-Claude
 
 # ---- 3. KiCad MCP server ---------------------------------------------------
 $McpDir = Join-Path $LocalData "KiCAD-MCP-Server"

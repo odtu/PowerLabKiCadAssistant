@@ -3,7 +3,8 @@
 The panel passes Claude Code's family aliases (opus, sonnet, haiku, fable), which it resolves
 to the newest model of that family, so a new release is used without a panel update. The
 version shown ("Opus 5.5") is the model id Claude Code reported in the init message of the
-last run with that alias; until the first run the picker shows the family name ("Opus")."""
+last run with that alias; until the first run the picker shows the family name ("Opus").
+The installer updates a Claude Code too old for Opus 5.6 ($ClaudeWanted in install.ps1)."""
 
 import re
 
@@ -31,6 +32,17 @@ def resolve(model, resolved):
     if model in ALIASES:
         return (resolved or {}).get(model)
     return model or None
+
+
+def forget_versions(settings, version):
+    """After a panel update, which can update Claude Code too: drop the reported Opus and
+    Sonnet ids, so the picker doesn't show the old version until the next message. Haiku's
+    stays, because its id decides whether an effort may be sent. True if settings changed."""
+    if settings.get("resolved_by") == version:
+        return False
+    settings["resolved_by"] = version
+    settings["resolved"] = {k: v for k, v in settings.get("resolved", {}).items() if k not in ("opus", "sonnet")}
+    return True
 
 
 def label(model, resolved):

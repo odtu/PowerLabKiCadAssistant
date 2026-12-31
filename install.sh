@@ -6,7 +6,8 @@
 #
 # Steps:
 #   1. Checks KiCad 10, git and Node.js.
-#   2. Claude Code (official installer) if missing.
+#   2. Claude Code (official installer) if missing; updated (claude update) if it's older
+#      than the version whose newest Opus is 5.6.
 #   3. KiCad MCP server (mixelpixx/KiCAD-MCP-Server, the version install.ps1 pins) and
 #      its Python packages in KiCad's own Python (plus NumPy, which KiCad for macOS
 #      lacks); on Linux in a venv on the system's Python, which is left alone; numba for the PowerLab router in a folder of its own (pinned wheels).
@@ -15,7 +16,8 @@
 #   6. Optionally GitHub CLI (Homebrew on macOS), for sharing libraries and filing reports.
 #
 # --update (used by the panel's Update button) asks nothing: it refreshes the plugin
-# files and, only if its pinned version or the patch changed, the KiCad MCP server.
+# files and, only if its pinned version or the patch changed, the KiCad MCP server, and
+# updates Claude Code if it's too old for Opus 5.6.
 #
 #   /bin/bash install.sh
 #   /bin/bash install.sh --library ~/Work/PowerLabKiCadLibraries
@@ -48,6 +50,7 @@ LIBRARY_REPO="https://github.com/odtu/PowerLabKiCadLibraries.git"
 # One pin for both installers: install.ps1's (tools/mcp_patch.py reads it from there too).
 MCP_REPO="$(sed -n 's/^\$McpRepo = "\(.*\)"$/\1/p' "$ROOT/install.ps1")"
 MCP_COMMIT="$(sed -n 's/.*\[string\]\$McpCommit = "\([0-9a-f]*\)".*/\1/p' "$ROOT/install.ps1")"
+CLAUDE_WANTED="$(sed -n 's/^\$ClaudeWanted = "\(.*\)"$/\1/p' "$ROOT/install.ps1")"  # its newest Opus is 5.6
 
 # KiCad 10 for macOS ships Python 3.9, which has no NumPy. NumPy 2.0 and numba 0.60 are the
 # last releases for 3.9. name version arch sha256, from PyPI (cp39 wheels).
@@ -98,6 +101,25 @@ ask() {  # ask "question" [Y|N]: returns 0 for yes
 sha256() {
     if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d' ' -f1
     else shasum -a 256 "$1" | cut -d' ' -f1; fi
+}
+claude_version() { "$CLAUDE" --version 2>/dev/null </dev/null | sed -n 's/^\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' || true; }
+older() {  # older 2.1.325 2.1.354: returns 0 if the first version is the older one
+    awk -v a="$1" -v b="$2" 'BEGIN { split(a, x, "."); split(b, y, ".")
+        for (i = 1; i <= 3; i++) if (x[i] + 0 != y[i] + 0) exit !(x[i] + 0 < y[i] + 0)
+        exit 1 }'
+}
+update_claude() {
+    # Claude Code's own updater, which keeps to the user's update settings. Never stops the
+    # install: the panel also works with an older Claude Code, on an older Opus.
+    local version
+    version="$(claude_version)"
+    if [ -z "$version" ] || ! older "$version" "$CLAUDE_WANTED"; then return 0; fi
+    ask "Claude Code $version is too old for Opus 5.6 (needs $CLAUDE_WANTED). Update it now?" || return 0
+    echo "  Updating Claude Code $version (for Opus 5.6)..."
+    "$CLAUDE" update </dev/null || true
+    version="$(claude_version)"
+    if [ -n "$version" ] && ! older "$version" "$CLAUDE_WANTED"; then ok "Claude Code updated to $version"
+    else warn "Claude Code is still at $version, so the panel stays on an older Opus. To get Opus 5.6, run:  claude update"; fi
 }
 temp_file() { mktemp "${TMPDIR:-/tmp}/powerlab.XXXXXX"; }
 
@@ -218,6 +240,7 @@ if [ -z "$CLAUDE" ]; then
     else fail "Claude Code is required."; fi
 fi
 ok "Claude Code at $CLAUDE"
+update_claude
 
 # ---- 3. KiCad MCP server ---------------------------------------------------
 PATCH="$ROOT/patches/kicad-mcp.patch"

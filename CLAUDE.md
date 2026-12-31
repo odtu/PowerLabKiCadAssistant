@@ -32,7 +32,7 @@ Claude reproduces the bug with a test, fixes it and runs the tests. The workflow
 A maintainer still reviews and merges the PR, tests it on `test`, then releases (below) and replies with the version. The workflow file itself runs from `main`, so changes to it take effect once released. Bugs that need the KiCad window can't be verified on the runner; Claude lists them under "Needs a human".
 
 **Limits.** Runs use the maintainer's Claude subscription (the `CLAUDE_CODE_OAUTH_TOKEN` secret), so they count against the same usage limits as their own Claude use.
-- **Model:** Opus 5.5 at high effort.
+- **Model:** Opus 5.6 at high effort.
 - **Per run:** up to 60 turns and 60 minutes.
 - **Per day:** at most `DAILY_LIMIT` (3) successful or running Claude runs in 24 hours. Over the limit, the bot says so on the issue; re-add the `auto-fix` label later to retry.
 
@@ -58,7 +58,8 @@ Users only learn about fixes through releases. Every panel reads `VERSION` from 
    The first bullet of the notes appears in the panel's update bar ("PowerLab Assistant X.Y.Z is available: <first bullet>"). Make it a short, user-facing summary. Until the release exists, the bar shows without it.
 4. Never commit to `main` directly, not even docs: anything on `main` reaches users with their next Update.
 5. Issue replies name the version that contains the fix ("Fixed in 0.1.1 — update from the panel"), so reporters know which update brings it.
-6. If the release changes the pinned KiCad MCP server commit, change `$McpCommit` in `install.ps1`. `install.ps1 -Update` rebuilds it only when that pin or `patches/kicad-mcp.patch` changed.
+6. The panel passes Claude Code's aliases (`opus`, …), so which Opus runs depends on the user's Claude Code, and the panel's headless runs never update it. When a new model needs a newer Claude Code, raise `$ClaudeWanted` in `install.ps1` (`install.sh` reads it from there): the Update button then runs `claude update` on older ones. Don't pass a full model id instead: plans where the new model is off would refuse it, and an older Claude Code prints a warning that shows up in the chat.
+7. If the release changes the pinned KiCad MCP server commit, change `$McpCommit` in `install.ps1`. `install.ps1 -Update` rebuilds it only when that pin or `patches/kicad-mcp.patch` changed.
 
 ## Fixes to the KiCad MCP server
 
