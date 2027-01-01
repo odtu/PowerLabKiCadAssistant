@@ -209,7 +209,22 @@ jobs:
           reply="$RUNNER_TEMP/reply.md"
 
           if [ "$CLAUDE" != "success" ] && [ "$RESULT" = "none" ]; then
-            printf 'I could not investigate this automatically (the run failed: [log](%s)). A maintainer will take a look.%s\n' "$run_url" "$footer" > "$reply"
+            # The action hides Claude's output, also when it stopped before doing any work (an
+            # expired token, a usage limit). Show that one message: it has no issue or code in it.
+            said=$(python -I -c '
+          import json, sys
+          out = json.load(open(sys.argv[1], encoding="utf-8"))
+          bad = [m for m in out if isinstance(m, dict) and m.get("type") == "result"
+                 and m.get("is_error") and not m.get("total_cost_usd")]
+          print(" ".join(str(bad[-1].get("result") or "").split())[:300] if bad else "")
+          ' "$RUNNER_TEMP/claude-execution-output.json" 2>/dev/null) || said=""
+            why="the run failed"
+            case "${said,,}" in
+              *limit*) why="Claude's usage limit is reached; a maintainer can re-add the \`auto-fix\` label later" ;;
+              *401*|*authent*|*oauth*|*login*|*"api key"*) why="signing in to Claude failed; a maintainer has to renew the \`CLAUDE_CODE_OAUTH_TOKEN\` secret" ;;
+            esac
+            [ -z "$said" ] || echo "::error::Claude Code stopped before it started: $said"
+            printf 'I could not investigate this automatically (%s: [log](%s)). A maintainer will take a look.%s\n' "$why" "$run_url" "$footer" > "$reply"
             gh issue comment "$ISSUE" --body-file "$reply"
             exit 0
           fi
