@@ -447,8 +447,8 @@ def install_excepthook():
 
 
 class CardWindow(wx.Frame):
-    """A block plan or design review in a window of its own, so the chat keeps to the
-    conversation. It runs the panel's own page with only the card, and passes the card's
+    """A block plan or design review in a window of its own, for more room than its tab in
+    the panel has. It runs the panel's own page with only the card, and passes the card's
     clicks (locate in KiCad, drag a block, open a file, send moves) to the panel."""
 
     FORWARD = ("open", "locate", "plan_move", "send")  # what the card may ask the panel for
@@ -786,10 +786,10 @@ class ClaudePanel(wx.Frame):
 
     def msg_ready(self, msg):
         self.ready = True
+        self.emit(**i18n.page_event(self.lang))  # first: the cards below are drawn in it
         for data in self.pending:
             self.send_to_page(data)
         self.pending = []
-        self.emit(**i18n.page_event(self.lang))
         self.emit("suggestions", items=[{"label": l, "text": t} for l, t in self.source.suggestions])
         if config.IS_MAC:
             self.emit("permissions_available")
@@ -985,7 +985,8 @@ class ClaudePanel(wx.Frame):
         self.emit("plan_update", **dict(data, lines=lines, undo=bool(msg.get("undo"))))
 
     def msg_open_card(self, msg):
-        """Open on a block plan or review row: show it in its window (one per file)."""
+        """A block plan or review in a window of its own (one per file), bigger than its tab
+        in the panel."""
         kind, path = msg.get("card"), str(msg.get("path", ""))
         check = {"plan": plan.is_plan, "review": review.is_review}.get(kind)
         if not check or not check(path) or not os.path.isfile(path):

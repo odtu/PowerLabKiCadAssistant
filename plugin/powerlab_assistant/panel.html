@@ -134,8 +134,25 @@ header {
 
 /* messages */
 #log { flex: 1; overflow-y: auto; padding: 14px 12px 6px; scroll-behavior: smooth; }
-#log::-webkit-scrollbar { width: 8px; }
-#log::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+#log::-webkit-scrollbar, #view::-webkit-scrollbar { width: 8px; }
+#log::-webkit-scrollbar-thumb, #view::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+/* tabs: the chat, and the block plan, design review and documents of this chat */
+#tabs { display: flex; align-items: stretch; gap: 2px; padding: 0 8px; background: var(--surface); border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+#tabs .tab {
+  flex: none; max-width: 150px; padding: 6px 9px 5px; border: 0; border-bottom: 2px solid transparent; background: transparent;
+  color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+#tabs .tab:hover { color: var(--text); }
+#tabs .tab.on { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+#tabs .tab.fresh::after { content: ""; display: inline-block; width: 6px; height: 6px; margin-inline-start: 6px; border-radius: 50%; background: var(--accent); vertical-align: 1px; }
+#tabs .icon-btn { margin-inline-start: auto; align-self: center; flex: none; }
+#view { flex: 1; overflow-y: auto; padding: 10px; }
+#view .plan, #view .review { margin: 0; animation: none; }
+#toast {
+  position: fixed; inset-inline: 12px; bottom: 120px; z-index: 40; padding: 8px 10px; border-radius: 8px; font-size: 12px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+#toast.error { color: var(--err); } #toast.warn { color: var(--warn); }
 .msg { margin: 0 0 12px; animation: rise .18s ease-out; }
 .user { display: flex; justify-content: flex-end; }
 .user .bubble {
@@ -246,7 +263,7 @@ details.steps .list .shot img { max-height: 170px; }
 }
 .shot img { display: block; width: 100%; max-height: 320px; object-fit: contain; cursor: zoom-in; background: var(--surface-2); }
 .shot .cap { font-size: 11px; color: var(--muted); padding: 4px 9px; }
-/* a block plan or design review in the chat: one row; it opens in a window of its own */
+/* a block plan or design review in the chat: one row; Open shows it in its tab */
 .doc {
   display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 8px 10px;
   border: 1px solid var(--border); border-radius: 10px; background: var(--surface); animation: rise .18s ease-out;
@@ -259,14 +276,14 @@ details.steps .list .shot img { max-height: 170px; }
 .doc .v { font-size: 11.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc .btn { flex: none; padding: 2px 10px; font-size: 12px; }
 /* the panel page in a card window: just the card */
-body.window header, body.window footer, body.window .libbar, body.window #empty, body.window #overlay { display: none !important; }
+body.window header, body.window footer, body.window #tabs, body.window .libbar, body.window #empty, body.window #overlay { display: none !important; }
 body.window #log { padding: 12px; scroll-behavior: auto; }
 body.window .plan, body.window .review { animation: none; }
 body.window .plan .plan-svg { max-height: 72vh; }
 /* the final design review (powerlab-design-review), with its PDF */
 .review {
   margin: 0 0 12px; border: 1px solid var(--accent); border-radius: 10px; background: var(--surface);
-  animation: rise .18s ease-out; overflow: hidden;
+  animation: rise .18s ease-out;
 }
 .review .head { display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .review .head .t { font-weight: 600; font-size: 13px; }
@@ -284,6 +301,43 @@ body.window .plan .plan-svg { max-height: 72vh; }
 .review .body img { display: block; width: 100%; max-height: 320px; object-fit: contain; cursor: zoom-in; border-radius: 6px; background: var(--surface-2); }
 .review .body figcaption { font-size: 11px; color: var(--muted); padding-top: 3px; }
 .review .body .missing { color: var(--err); font-size: 12px; }
+/* its sections, one at a time: summary, needs you, a button per severity... */
+.review .nav {
+  position: sticky; top: -10px; z-index: 2; display: flex; flex-wrap: wrap; gap: 5px; padding: 8px 10px;
+  background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.review .nav button {
+  display: flex; align-items: center; gap: 5px; padding: 2px 9px; border: 1px solid var(--border); border-radius: 999px;
+  background: transparent; color: var(--muted); font-size: 11.5px;
+}
+.review .nav button:hover { color: var(--text); border-color: var(--muted); }
+.review .nav button.on { background: var(--surface-2); color: var(--text); border-color: var(--muted); font-weight: 600; }
+.review .nav i { width: 8px; height: 8px; border-radius: 50%; background: var(--sev); }
+.review .nav b { font-weight: 600; opacity: .75; }
+.review .nav [data-sev], .review .sec[data-sev] { --sev: #6b7480; }
+.review .nav [data-sev=critical], .review .sec[data-sev=critical] { --sev: #d92d20; }
+.review .nav [data-sev=high], .review .sec[data-sev=high] { --sev: #e0701a; }
+.review .nav [data-sev=medium], .review .sec[data-sev=medium] { --sev: #c99700; }
+.review .nav [data-sev=low], .review .sec[data-sev=low] { --sev: #4f86c0; }
+.review .body.one .sec:not(.on) { display: none; }
+.review .body.one .sec.on > h2, .review .body.one .sec.on > h3.sev { display: none; }  /* its button says it */
+.review .body.one { padding-top: 10px; }
+/* beside KiCad the panel is narrow: a table's rows become cards */
+@media (max-width: 560px) {
+  .review .sec table, .review .sec tbody { display: block; overflow: visible; }
+  .review .sec tr:has(th) { display: none; }
+  .review .sec tr {
+    display: block; margin: 0 0 8px; padding: 7px 10px 8px; border: 1px solid var(--border);
+    border-inline-start: 3px solid var(--sev, var(--border)); border-radius: 8px;
+  }
+  .review .sec td, .review .sec td:nth-child(-n+2) { display: block; padding: 0; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  .review .sec td + td { margin-top: 4px; }
+  .review .sec td:first-child { font-weight: 600; }
+  .review .sec td.num, .review .sec td.num + td { display: inline; }
+  .review .sec td.num + td { margin-inline-start: 6px; color: var(--muted); }
+  .review .sec td[data-label]::before { content: attr(data-label); display: block; font-size: 10.5px; font-weight: 400; color: var(--muted); }
+  .review .sec td.num[data-label]::before { content: attr(data-label) " "; display: inline; font-size: inherit; }
+}
 /* the block plan (powerlab-placement): click a block to select its parts in KiCad */
 .plan {
   margin: 0 0 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface);
@@ -500,6 +554,9 @@ code { unicode-bidi: isolate; }
 <div id="updbar" class="libbar"></div>
 <div id="libbar" class="libbar"></div>
 
+<div id="tabs" hidden></div>
+
+<div id="view" hidden></div>
 <div id="log">
   <div id="empty">
     <div class="lockup"><div class="lab"><svg xmlns="http://www.w3.org/2000/svg" viewBox="210 404 153 152" aria-label="METU Power Lab"><path fill="#ED1C24" d="M304.036,549.729c-5.554,1.367-11.355,2.107-17.321,2.107c-40.121,0-72.63-32.538-72.63-72.631 c0-31.335,19.839-58.044,47.616-68.224c10.208,21.84,24.329,61.138,24.329,61.138l-29.802,13.024L304.036,549.729z"/><path fill="currentColor" d="M301.876,408.163c32.839,6.979,57.468,36.124,57.468,71.043c0,31.937-20.608,59.059-49.26,68.773l-22.959-55.338 c0,0,32.619-10.507,32.619-12.915C319.744,477.893,307.759,430.987,301.876,408.163L301.876,408.163z"/></svg></div></div>
@@ -533,6 +590,7 @@ code { unicode-bidi: isolate; }
   <div class="disclaimer" data-t>AI can make mistakes. Check results against datasheets and run ERC/DRC before ordering boards.</div>
 </footer>
 
+<div id="toast" hidden></div>
 <div id="overlay" class="overlay"><div class="sheet" id="sheet"></div></div>
 
 <script>
@@ -544,9 +602,11 @@ const ICON_BAD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICON_PLAN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><rect x="6.5" y="6.5" width="5" height="5" rx="1"/><rect x="13.5" y="12.5" width="4" height="5" rx="1"/></svg>';
 const ICON_REVIEW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4H7a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2.5" width="6" height="3.5" rx="1"/><path d="m9 13.5 2 2 4-4.5"/></svg>';
 
+const ICON_WINDOW = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>';
+
 const $ = id => document.getElementById(id);
 const log = $('log'), input = $('input'), send = $('send');
-// The same page shows one block plan or review in a window of its own (CardWindow in panel.py).
+// The same page also shows one block plan or review in a window of its own (CardWindow in panel.py).
 const WINDOW = document.body.classList.contains('window');
 let busy = false, toolGroup = null, typing = null;
 
@@ -649,7 +709,75 @@ function add(el) {
   $('empty') && $('empty').remove();
   if (typing) log.insertBefore(el, typing); else log.appendChild(el);
   log.scrollTop = log.scrollHeight;
+  if (shown) { chatTop = null; if (ran && !chatFresh) { chatFresh = true; drawTabs(); } }
   return el;
+}
+
+// ---- tabs: the chat, and this chat's block plan, design review and documents ----
+// The chat keeps a row for each; its Open, or the tab, shows it here in place of the chat.
+// The message box stays, so the user can ask about what they're looking at.
+const docs = new Map();  // path -> { kind, title, el, top, fresh }
+let shown = null;  // the path shown, null for the chat
+let chatTop = null;  // where the chat was scrolled to; null: its end
+let chatFresh = false, ran = false;  // ran: a message was sent, so what arrives now is new
+
+function putDoc(e, kind, keep) {
+  const d = docs.get(e.path) || { top: 0 };
+  d.kind = kind;
+  d.title = e.title;
+  d.el = kind === 'plan' ? planCard(e, keep && d.el && d.el._state) : reviewCard(e, d.el && d.el._sec);
+  d.fresh = ran && shown !== e.path && !keep;
+  docs.set(e.path, d);
+  if (shown === e.path) $('view').replaceChildren(d.el);
+  drawTabs();
+}
+function drawTabs() {
+  const bar = $('tabs');
+  bar.hidden = WINDOW || !docs.size;
+  bar.innerHTML = '';
+  const tab = (label, path, fresh) => {
+    const b = document.createElement('button');
+    b.className = 'tab' + (shown === path ? ' on' : '') + (fresh ? ' fresh' : '');
+    b.textContent = b.title = label;
+    b.onclick = () => showTab(path);
+    bar.append(b);
+  };
+  tab(t('Chat'), null, chatFresh);
+  docs.forEach((d, path) => tab(d.kind === 'plan' ? t('Block plan') : isReview(path) ? t('Design review')
+    : d.title || t('Document'), path, d.fresh));
+  if (!shown) return;
+  const out = document.createElement('button');
+  out.className = 'icon-btn'; out.title = t('Open in a window of its own'); out.innerHTML = ICON_WINDOW;
+  out.onclick = () => { post({ type: 'open_card', card: docs.get(shown).kind, path: shown }); showTab(null); };
+  bar.append(out);
+}
+function showTab(path) {
+  if (path === shown || path && !docs.has(path)) return;
+  const view = $('view');
+  if (shown) docs.get(shown).top = view.scrollTop;
+  else chatTop = log.scrollTop + log.clientHeight >= log.scrollHeight - 4 ? null : log.scrollTop;
+  shown = path;
+  view.hidden = !path; log.hidden = !!path; $('toast').hidden = true;
+  if (path) {
+    const d = docs.get(path);
+    d.fresh = false;
+    view.replaceChildren(d.el);
+    view.scrollTop = d.top;
+  } else {
+    view.replaceChildren();
+    chatFresh = false;
+    log.scrollTo({ top: chatTop == null ? log.scrollHeight : chatTop, behavior: 'instant' });
+  }
+  drawTabs();
+}
+// A note goes to the chat; while a tab hides it, it also shows for a moment over that tab
+// (a place that isn't on the board, say).
+let toastTimer = 0;
+function toast(e) {
+  const box = $('toast');
+  box.className = e.level || 'info'; box.textContent = t(e.text); box.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { box.hidden = true; }, 6000);
 }
 
 // The block plan (powerlab-placement). The panel builds the drawing and escapes all of its
@@ -972,7 +1100,8 @@ function planCard(e, state) {
 function div(cls, html) { const d = document.createElement('div'); d.className = cls; if (html != null) d.innerHTML = html; return d; }
 
 // The final design review. The panel builds the body from the review file and escapes all of its text.
-function reviewCard(e) {
+const isReview = path => /(^|[\\/])design-review\.md$/i.test(path || '');
+function reviewCard(e, sec) {
   const card = div('review');
   const head = div('head');
   const words = div('');
@@ -991,12 +1120,81 @@ function reviewCard(e) {
   body.querySelectorAll('img[data-path]').forEach(img => {
     img.onclick = () => post({ type: 'open', path: img.dataset.path });
   });
+  if (isReview(e.path)) reviewSections(card, body, sec);
   card.append(body);
   return card;
 }
 
-// A block plan or review in the chat is one row; Open shows it in a window of its own,
-// so the chat keeps to the conversation.
+// The review one section at a time: a button for each, and for each severity of the open
+// findings. The sections are the file's own headings; a severity is known by its badge.
+function reviewSections(card, body, sec) {
+  const short = {
+    'summary': t('Summary'), 'needs you': t('Needs you'), 'fixed during the review': t('Fixed'),
+    'placement changes during routing': t('Moved parts'), 'checked and fine': t('Checked'),
+    'not checked': t('Not checked'), 'views': t('Views'),
+    'critical': t('Critical'), 'high': t('High'), 'medium': t('Medium'), 'low': t('Low'), 'cosmetic': t('Cosmetic'),
+  };
+  const secs = [];
+  let cur = null;
+  const start = (el, sev) => {
+    const key = el ? el.textContent.trim() : '';
+    cur = { key, sev, label: short[key.toLowerCase()] || key, box: div('sec') };
+    if (sev) cur.box.dataset.sev = sev;
+    secs.push(cur);
+  };
+  [...body.children].forEach(el => {
+    const sev = el.matches('h3.sev') && (/sev-(\w+)/.exec(el.className) || [])[1];
+    if (sev) start(el, sev);
+    else if (el.matches('h2')) {
+      const before = cur && !cur.key ? cur.box : null;  // the date line goes with the summary
+      start(el);
+      if (before) { secs.splice(secs.length - 2, 1); cur.box.append(...before.children); }
+    } else if (el.matches('h1')) return;
+    else if (!cur) start(null);
+    cur.box.append(el);
+  });
+  secs.forEach(s => body.append(s.box));
+  body.querySelectorAll('table').forEach(labelCells);
+  const list = secs.filter(s => s.key && s.box.children.length > 1);  // "Open findings" itself is only a heading
+  if (list.length < 3) return;
+  const nav = div('nav');
+  const pick = key => {
+    card._sec = key;
+    body.classList.toggle('one', key !== '*');
+    secs.forEach(s => s.box.classList.toggle('on', s.key === key));
+    [...nav.children].forEach(b => b.classList.toggle('on', b.dataset.key === key));
+  };
+  const add = (key, label, n, sev) => {
+    const b = document.createElement('button');
+    b.dataset.key = key;
+    if (sev) { b.dataset.sev = sev; b.append(document.createElement('i')); }
+    b.append(label);
+    if (n) { const c = document.createElement('b'); c.textContent = n; b.append(c); }
+    b.onclick = () => {
+      pick(key);
+      const view = card.parentElement;
+      if (view && view.scrollTop > nav.offsetTop) view.scrollTop = nav.offsetTop;
+    };
+    nav.append(b);
+  };
+  list.forEach((s, i) => add(s.key, s.label, i && (s.box.querySelectorAll('tr td:first-child').length
+    || s.box.querySelectorAll('figure').length), s.sev));
+  add('*', t('All'));
+  pick(sec === '*' || list.some(s => s.key === sec) ? sec : list[0].key);
+  card.append(nav);
+}
+// In a narrow panel a table's rows are cards (CSS): each cell then names its column.
+function labelCells(table) {
+  const heads = [...table.querySelectorAll('th')].map(th => th.textContent.trim());
+  table.querySelectorAll('tr').forEach(tr => [...tr.querySelectorAll('td')].forEach((td, i, all) => {
+    const numbered = all.length > 3 && /^[A-Z]{0,2}\d+$/.test(all[0].textContent.trim());
+    if (!i && numbered) td.className = 'num';
+    if (i > (numbered ? 1 : 0) || !i && numbered && heads[0] !== '#') td.dataset.label = heads[i] || '';
+  }));
+}
+
+// A block plan or review in the chat is one row; Open shows it in its tab, so the chat
+// keeps to the conversation.
 function docCard(e, kind) {
   const card = div(`doc ${kind}-doc`);
   card.dataset.path = e.path || '';
@@ -1011,7 +1209,7 @@ function docCard(e, kind) {
   card.append(words);
   const file = kind === 'review' && (e.pdf || e.html);
   if (file) card.append(button(e.pdf ? 'PDF' : 'HTML', '', () => post({ type: 'open', path: file })));
-  card.append(button(t('Open'), 'primary', () => post({ type: 'open_card', card: kind, path: e.path })));
+  card.append(button(t('Open'), 'primary', () => showTab(e.path)));
   return card;
 }
 
@@ -1142,6 +1340,7 @@ const app = {
   event(e) {
     switch (e.kind) {
       case 'user': {
+        showTab(null);  // Claude's answer comes in the chat
         toolGroup = null;
         closeChoices();
         const files = (e.files || []).length ? `<div class="att">📎 ${esc(e.files.join(', '))}</div>` : '';
@@ -1184,6 +1383,7 @@ const app = {
           b.textContent = t(e.action.label); b.onclick = () => post({ type: e.action.type, id: e.action.id });
           n.appendChild(b);
         }
+        if (shown) toast(e);
         toolGroup = null; break;
       }
       case 'meta': add(div('meta', esc(e.text))); toolGroup = null; break;
@@ -1196,39 +1396,38 @@ const app = {
         fig.append(img, cap);
         stepsList().appendChild(fig); refreshSteps(toolGroup); break;
       }
-      // In the chat a review or plan is a row with Open; its window shows the card itself,
-      // and Claude writing the file again redraws it there.
+      // In the chat a review or plan is a row with Open; its tab (or window) shows the card
+      // itself, and Claude writing the file again redraws it there.
       case 'review': {
-        if (!WINDOW) { add(docCard(e, 'review')); toolGroup = null; break; }
+        if (!WINDOW) { add(docCard(e, 'review')); putDoc(e, 'review'); toolGroup = null; break; }
         const old = log.querySelector('.review');
-        if (old) old.replaceWith(reviewCard(e)); else add(reviewCard(e));
+        if (old) old.replaceWith(reviewCard(e, old._sec)); else add(reviewCard(e));
         log.scrollTop = 0;  // a long review is read from its top
         break;
       }
       case 'plan': {
-        if (!WINDOW) { add(docCard(e, 'plan')); toolGroup = null; break; }
+        if (!WINDOW) { add(docCard(e, 'plan')); putDoc(e, 'plan'); toolGroup = null; break; }
         const old = log.querySelector('.plan');
         if (old) old.replaceWith(planCard(e)); else { add(planCard(e)); log.scrollTop = 0; }
         break;
       }
       case 'plan_update': {
-        if (!WINDOW) {  // the row's block count
-          const row = [...document.querySelectorAll('.plan-doc')].filter(c => c.dataset.path === e.path).pop();
-          if (row) row.replaceWith(docCard(e, 'plan'));
-          break;
-        }
         // A drag was written into the plan file: redraw the card.
-        const old = [...document.querySelectorAll('.plan')].filter(c => c.dataset.path === e.path).pop();
-        if (!old) break;
-        const st = old._state;
-        if (!e.undo) {  // an undo's answer leaves a move still on its way alone
+        const doc = docs.get(e.path);
+        const old = WINDOW ? [...log.querySelectorAll('.plan')].filter(c => c.dataset.path === e.path).pop() : doc && doc.el;
+        if (old && !e.undo) {  // an undo's answer leaves a move still on its way alone
+          const st = old._state;
           if (st.pending && (e.lines || []).length) st.moves.push({ move: st.pending, lines: e.lines });
           st.pending = null;
         }
-        old.replaceWith(planCard(e, st));
+        if (WINDOW) { if (old) old.replaceWith(planCard(e, old._state)); break; }
+        const row = [...log.querySelectorAll('.plan-doc')].filter(c => c.dataset.path === e.path).pop();
+        if (row) row.replaceWith(docCard(e, 'plan'));  // the row's block count
+        if (old) putDoc(e, 'plan', true);
         break;
       }
       case 'busy':
+        ran = ran || !!e.value;
         setBusy(e.value);
         if (!e.value) {
           toolGroup = null;
@@ -1257,6 +1456,7 @@ const app = {
       case 'permissions_sheet': showPermissions(e); break;
       case 'history_sheet': showHistory(e); break;
       case 'prefill':  // the first message of a chat continued from a past conversation
+        showTab(null);
         input.value = t('Continue the conversation in the attached transcript ({name}). Read its "Where it stopped" section first, check the project\'s files for what was really done, then carry on from there.', { name: e.continue_from });
         autosize(); updateSend(); input.focus(); break;
       case 'docked': $('dock-btn').hidden = false; $('dock-btn').classList.toggle('on', !!e.value); $('pin-btn').hidden = !!e.value; break;
@@ -1270,6 +1470,7 @@ const app = {
       case 'lang':
         langs = e.items || langs; currentLang = e.current;
         setStrings(e.strings, e.dir);
+        drawTabs();
         renderLangs(); renderModels(); setBusy(busy);
         break;
       case 'models': models = e.items; currentModel = e.current; currentEffort = e.effort || ''; renderModels(); break;
@@ -1370,10 +1571,10 @@ input.addEventListener('input', () => { autosize(); updateSend(); });
 input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit(); } });
 send.addEventListener('click', submit);
 // A place on the board, in a review or a reply: select it and zoom to it in KiCad.
-log.addEventListener('click', e => {
+[log, $('view')].forEach(el => el.addEventListener('click', e => {
   const loc = e.target.closest && e.target.closest('a.loc');
   if (loc) { e.preventDefault(); post({ type: 'locate', target: loc.dataset.loc }); }
-});
+}));
 $('attach').addEventListener('click', () => post({ type: 'attach' }));
 input.addEventListener('paste', e => {
   const files = [...((e.clipboardData && e.clipboardData.files) || [])];

@@ -810,7 +810,8 @@ class ChatHistoryTests(unittest.TestCase):
 
     def test_plans_and_reviews_open_in_their_own_window(self):
         # The chat looked crowded with a block plan and a whole review in it: they are rows
-        # with Open, which shows the card in a window of its own (one per file).
+        # with Open, which shows the card in its tab; from there it can go to a window of its
+        # own (one per file).
         panel = self.fake_panel()  # skips without wx.html2
         from powerlab_assistant import panel as panel_module
         panel.chat_cwd = self.project
@@ -873,8 +874,22 @@ class ChatHistoryTests(unittest.TestCase):
             page = f.read()
         self.assertEqual(page.count("<body>"), 1)  # CardWindow marks it as a window
         self.assertIn("const WINDOW = document.body.classList.contains('window');", page)
-        self.assertIn("post({ type: 'open_card', card: kind, path: e.path })", page)
-        self.assertIn("if (!WINDOW) { add(docCard(e, 'review'));", page)
+        self.assertIn("button(t('Open'), 'primary', () => showTab(e.path))", page)
+        self.assertIn("post({ type: 'open_card', card: docs.get(shown).kind, path: shown })", page)
+        for kind in ("plan", "review"):
+            self.assertIn(f"if (!WINDOW) {{ add(docCard(e, '{kind}')); putDoc(e, '{kind}');", page)
+
+    def test_severity_headings_stay_english(self):
+        # The page knows a severity by its badge, and the badge by the English heading: a
+        # review in Turkish lost both when Claude translated "### High".
+        from powerlab_assistant import i18n
+        self.assertIn("'### High'", i18n.reply_note("tr"))
+        body = self.review_body("## Aç\u0131k bulgular\n### High\n| # | a |\n|---|---|\n| F1 | x |\n")
+        self.assertIn('<h3 class="sev sev-high">High</h3>', body)
+
+    def review_body(self, md):
+        from powerlab_assistant import review
+        return review.body_html(md, self.project, for_panel=True)
 
     def test_tool_steps_and_views_fold_into_one_line(self):
         # Every tool call and render was its own row in the chat. A run of them is one
