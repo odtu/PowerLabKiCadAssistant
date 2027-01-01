@@ -88,6 +88,7 @@ def main():
 
     def close_panel(pid):
         panel = panels.pop(pid)
+        panel.conceal()
         panel.save_chat()
         if panel.proc:
             panel.proc.terminate()
@@ -97,6 +98,7 @@ def main():
 
     def quit_panel():
         for panel in panels.values():
+            panel.conceal()  # a docked panel gives KiCad's window its size back
             panel.save_chat()
             if panel.proc:
                 panel.proc.terminate()
@@ -108,7 +110,7 @@ def main():
         if not panel:
             open_panel(editor, pid)
         elif panel.IsShown():
-            panel.Hide()
+            panel.conceal()
         else:
             panel.source.editor = editor  # the button's editor, until the user clicks into the other one
             panel.present()
@@ -133,9 +135,11 @@ def main():
     def watchdog():
         for pid, panel in list(panels.items()):
             # A known KiCad is gone when its process is; otherwise when it stops answering.
-            alive = kicad_window.process_running(pid) if pid else panel.source.alive()
+            running = kicad_window.process_running(pid) if pid else panel.source.alive()
+            # A KiCad that got stuck while closing runs on without a window.
+            alive = running and (not pid or kicad_window.has_window(pid))
             misses[pid] = 0 if alive else misses.get(pid, 0) + 1
-            if misses[pid] >= (1 if pid else 3):
+            if misses[pid] >= (1 if pid and not running else 3):
                 del misses[pid]
                 close_panel(pid)
 

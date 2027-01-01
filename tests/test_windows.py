@@ -2,6 +2,7 @@
 
 import os
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -49,6 +50,42 @@ class DialogButtons(unittest.TestCase):
 
     def test_only_that_kicad(self):
         self.assertIsNone(self.click(self.SHORT, owner=OTHER))
+
+
+class ClosingKiCad(unittest.TestCase):
+    """The panel asked KiCad what's open every second, also while it was closing. KiCad 10.0
+    then often stayed behind as a process without a window."""
+
+    def source(self, windows):
+        from powerlab_assistant import sources
+
+        source = sources.KiCadSource.__new__(sources.KiCadSource)
+        source.pid, source.down_until, source.answered, source.kicad = KICAD, 0.0, True, object()
+        source.connect = mock.Mock()
+        errors = types.SimpleNamespace(ApiError=type("ApiError", (Exception,), {}))
+        for patch in (mock.patch.object(sources.kicad_window, "has_window", side_effect=windows),
+                      # GitHub's runners have no kipy
+                      mock.patch.dict(sys.modules, {"kipy": types.SimpleNamespace(errors=errors),
+                                                    "kipy.errors": errors})):
+            patch.start()
+            self.addCleanup(patch.stop)
+        return source
+
+    def test_a_kicad_without_windows_is_not_asked(self):
+        source, ask = self.source([False]), mock.Mock()
+        with self.assertRaises(ConnectionError):
+            source.call(ask)
+        ask.assert_not_called()
+
+    def test_nor_asked_again_when_it_closed_meanwhile(self):
+        source, ask = self.source([True, False]), mock.Mock(side_effect=TimeoutError)
+        with self.assertRaises(ConnectionError):
+            source.call(ask)
+        self.assertEqual(ask.call_count, 1)
+        source.connect.assert_not_called()
+
+    def test_an_open_one_is(self):
+        self.assertEqual(self.source([True]).call(lambda k: 5), 5)
 
 
 if __name__ == "__main__":

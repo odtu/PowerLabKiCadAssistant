@@ -232,6 +232,7 @@ class KiCadSource:
         ("Export Gerbers for PCBWay", "Export Gerbers and drill files for PCBWay"),
     ]
 
+    pid = 0
     lock = threading.RLock()  # each instance gets its own in __init__
 
     def __init__(self, editor="schematic", pid=0):
@@ -284,12 +285,14 @@ class KiCadSource:
 
         if time.time() < self.down_until:
             raise ConnectionError("KiCad is not reachable")
+        self.check_open()
         try:
             result = fn(self.connected())
         except ApiError:
             self.answered = True  # KiCad's own error is still an answer
             raise
         except Exception:
+            self.check_open()
             self.token = ""
             self.connect()
             try:
@@ -302,6 +305,13 @@ class KiCadSource:
                 raise
         self.answered = True
         return result
+
+    def check_open(self):
+        """Never ask a KiCad that is closing: with its windows gone it no longer answers, and
+        a request then keeps its process from ending. It stays behind without a window and
+        holds the API connection the next KiCad needs."""
+        if self.pid and not kicad_window.has_window(self.pid):
+            raise ConnectionError("KiCad is closing")
 
     def retry_now(self):
         """Ask KiCad again on the next call, even within the few seconds a failed call marks

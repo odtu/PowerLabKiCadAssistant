@@ -25,7 +25,7 @@ from collections import namedtuple
 # The parts of the macOS module that aren't macOS: KiCad's translations, its dialogs' texts
 # and Unix sockets are the same here.
 from .kicad_window_mac import (EDITOR_KINDS, KICAD_EXES, ancestor_in, catalog, dialog_choice,
-                               internat_dir, language_of, menu_label, process_running,
+                               internat_dir, language_of, menu_label, has_window, process_running,
                                socket_paths, translate)
 
 # title: in English (see english_title); shown: as on screen; node: its AT-SPI object

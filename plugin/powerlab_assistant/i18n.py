@@ -122,4 +122,4 @@ def reply_note(code):
             "unless the user writes to you in another language. Keep part references, net names, "
             "file names, KiCad menu and tool names, rule numbers and code as they are, and keep "
             "these markers in English, since the panel reads them: ' (Recommended)' after an "
-            "option, '**Verdict:**' in the review.\n")
+            "option, '**Verdict:**' and the severity headings ('### High') in the review.\n")

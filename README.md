@@ -8,7 +8,7 @@
 
 [![KiCad 10](https://img.shields.io/badge/KiCad-10.0%2B-314CB0?logo=kicad&logoColor=white)](https://www.kicad.org/)
 [![Windows | macOS | Linux](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-0078D4)](#requirements)
-[![Version](https://img.shields.io/badge/version-1.8.1-2ea44f)](plugin/powerlab_assistant/config.py)
+[![Version](https://img.shields.io/badge/version-1.9.0-2ea44f)](plugin/powerlab_assistant/config.py)
 [![Tests](https://github.com/odtu/PowerLabKiCadAssistant/actions/workflows/tests.yml/badge.svg)](https://github.com/odtu/PowerLabKiCadAssistant/actions/workflows/tests.yml)
 [![License: CERN-OHL-S-2.0](https://img.shields.io/badge/license-CERN--OHL--S--2.0-blue)](LICENSE)
 
@@ -238,6 +238,8 @@ Click the **PowerLab Assistant** button on the toolbar of the PCB Editor or the 
 
 The panel shows each step Claude takes, plus any images it renders.
 
+- **Tabs:** the block plan, the design review and other documents of a chat open in tabs next to it, so you can look at them and write to Claude at the same time. The design review has a button for each part: summary, what needs you, each severity of the open findings (Critical to Cosmetic), what was fixed, and the views. The button at the end of the tabs opens the one you're looking at in a bigger window.
+- **Beside KiCad's window (Windows):** the panel sits at the right edge of the editor you work in, follows it when you move, resize or minimize it, and comes to the front with it. A maximized editor gets narrower to make room; closing the panel gives it its size back. Drag the panel's left edge to change its width. To have it float as a window of its own, drag it away by its title or press the panel button in the header; the button attaches it again.
 - **Models:** the model picker under the input box switches between Claude models. Each entry runs the newest model of its family that your Claude Code and plan offer. The default is **Opus at high effort**: Opus 5.6 from Claude Code 2.1.354 on (the panel's Update button updates an older one). To change the effort, set `"effort"` (`low`, `medium`, `high`, `xhigh` or `max`) in `%APPDATA%\PowerLabKiCadAssistant\settings.json`.
 - **Languages:** the language picker beside it sets the panel's language and the language Claude replies in: English, Türkçe, 简体中文, 繁體中文, Deutsch, Français, Español, Português (Brasil), Italiano, Polski, Русский, Українська, العربية, فارسی, हिन्दी, 日本語, 한국어, Tiếng Việt and Bahasa Indonesia. It starts in Windows' display language (English if that isn't one of them). The translations are machine-made; corrections are welcome as issues or pull requests to `plugin/powerlab_assistant/lang/`.
 - **Continuing a chat:** the chat is kept per project. When you come back to it later, Claude gets your last three prompts and looks at the project again, instead of reading the whole earlier conversation, which saves a lot of tokens. It reads the earlier chat only if it can't tell how to continue. The same happens once a chat gets very long.

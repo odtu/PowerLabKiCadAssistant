@@ -447,8 +447,8 @@ def install_excepthook():
 
 
 class CardWindow(wx.Frame):
-    """A block plan or design review in a window of its own, so the chat keeps to the
-    conversation. It runs the panel's own page with only the card, and passes the card's
+    """A block plan or design review in a window of its own, for more room than its tab in
+    the panel has. It runs the panel's own page with only the card, and passes the card's
     clicks (locate in KiCad, drag a block, open a file, send moves) to the panel."""
 
     FORWARD = ("open", "locate", "plan_move", "send")  # what the card may ask the panel for
@@ -531,6 +531,8 @@ class CardWindow(wx.Frame):
 
 class ClaudePanel(wx.Frame):
     def present(self):
+        if self.dock and self.settings.get("docked", True) and not self.dock.on:
+            self.set_docked(True)
         self.Show()
         self.Raise()
         if config.IS_MAC:  # started in the background by KiCad's button: come to the front
@@ -611,7 +613,7 @@ class ClaudePanel(wx.Frame):
         self.Bind(wx.EVT_TIMER, lambda evt: self.push_context())
         self.Bind(wx.EVT_SHOW, self.on_show)
         self.Bind(wx.EVT_ACTIVATE, self.capture_on_activate)
-        self.Bind(wx.EVT_CLOSE, lambda evt: self.Hide())
+        self.Bind(wx.EVT_CLOSE, lambda evt: self.conceal())
 
         # The display the user just clicked the toolbar button on.
         width = 380
@@ -619,6 +621,84 @@ class ClaudePanel(wx.Frame):
         area = wx.Display(max(index, 0)).GetClientArea()
         self.SetSize(width, max(area.height - 200, 460))
         self.SetPosition((area.right - width - 30, area.top + 120))
+        self.floating = self.GetRect()  # where it goes back to when it's detached
+        self.dock = None
+        if config.IS_WINDOWS:
+            self.make_dock()
+
+    # ---- beside KiCad's window (dock.py) -------------------------------------
+
+    def make_dock(self):
+        from . import dock, dock_win
+        from .sources import EDITOR_TITLES
+
+        width = self.settings.get("dock_width")
+        self.dock = dock.Dock(self.GetHandle(), getattr(self.source, "pid", 0), EDITOR_TITLES.values(),
+                              dock_win, later=lambda fn: wx.CallAfter(self.safe, fn), show=self.dock_show,
+                              width=width if isinstance(width, int) else dock.WIDTH)
+        dock_win.match_title_bar(self.GetHandle())
+        self.dock_timer = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, lambda evt: self.dock.refresh(), self.dock_timer)
+
+        def then(fn):
+            def handler(evt):
+                evt.Skip()
+                fn(evt)
+            return handler
+
+        self.Bind(wx.EVT_MOVE_START, then(lambda evt: self.dock.drag_start()))
+        self.Bind(wx.EVT_MOVE_END, then(lambda evt: self.dock_dragged()))
+        self.Bind(wx.EVT_SIZE, then(lambda evt: self.dock.drag_size()))
+        self.Bind(wx.EVT_ACTIVATE, then(lambda evt: evt.GetActive() and self.dock.on_activate()))
+
+    def set_docked(self, on):
+        """Put the panel beside KiCad's editor, or let it float. Docked, the pin doesn't count:
+        the panel comes to the front with KiCad and goes behind other programs with it."""
+        if on == self.dock.on:
+            return
+        self.float_on_top(not on and self.settings.get("on_top", config.IS_WINDOWS))
+        if on:
+            self.floating = self.GetRect()
+            self.dock.start()
+            self.dock_timer.Start(1000)
+        else:
+            self.dock_timer.Stop()
+            self.dock.stop()
+        self.emit("docked", value=on)
+
+    def dock_show(self, shown):
+        for window in [self] + list(self.card_windows.values()):
+            window.ShowWithoutActivating() if shown else window.Hide()
+
+    def dock_dragged(self):
+        did = self.dock.drag_end()
+        if did == "detach":  # the user pulled it off KiCad: it stays where it was dropped
+            self.set_docked(False)
+            self.settings["docked"] = False
+            config.save_settings(self.settings)
+        elif did == "width":
+            self.settings["dock_width"] = self.dock.width
+            config.save_settings(self.settings)
+
+    def msg_dock(self, msg):
+        """The header's button: beside KiCad's window, or a window that floats."""
+        if not self.dock:
+            return
+        on = self.settings["docked"] = bool(msg.get("value"))
+        config.save_settings(self.settings)
+        self.set_docked(on)
+        if not on:
+            self.SetRect(self.floating)
+
+    def conceal(self):
+        """Hide the panel; KiCad gets its size back."""
+        self.Hide()
+        if self.dock and self.dock.on:
+            self.set_docked(False)
+
+    def float_on_top(self, on_top):
+        style = self.GetWindowStyleFlag()
+        self.SetWindowStyleFlag(style | wx.STAY_ON_TOP if on_top else style & ~wx.STAY_ON_TOP)
 
     # ---- page bridge -------------------------------------------------------
 
@@ -706,15 +786,17 @@ class ClaudePanel(wx.Frame):
 
     def msg_ready(self, msg):
         self.ready = True
+        self.emit(**i18n.page_event(self.lang))  # first: the cards below are drawn in it
         for data in self.pending:
             self.send_to_page(data)
         self.pending = []
-        self.emit(**i18n.page_event(self.lang))
         self.emit("suggestions", items=[{"label": l, "text": t} for l, t in self.source.suggestions])
         if config.IS_MAC:
             self.emit("permissions_available")
         self.emit_models()
-        self.emit("on_top", value=bool(self.GetWindowStyleFlag() & wx.STAY_ON_TOP))
+        self.emit("on_top", value=bool(self.settings.get("on_top", config.IS_WINDOWS)))
+        if self.dock:
+            self.emit("docked", value=self.dock.on)
         if self.settings.get("notice_version", 0) < config.NOTICE_VERSION:
             self.emit("notice")
         self.emit_attached()
@@ -903,7 +985,8 @@ class ClaudePanel(wx.Frame):
         self.emit("plan_update", **dict(data, lines=lines, undo=bool(msg.get("undo"))))
 
     def msg_open_card(self, msg):
-        """Open on a block plan or review row: show it in its window (one per file)."""
+        """A block plan or review in a window of its own (one per file), bigger than its tab
+        in the panel."""
         kind, path = msg.get("card"), str(msg.get("path", ""))
         check = {"plan": plan.is_plan, "review": review.is_review}.get(kind)
         if not check or not check(path) or not os.path.isfile(path):
@@ -942,8 +1025,7 @@ class ClaudePanel(wx.Frame):
     def msg_on_top(self, msg):
         """The pin in the header: keep the panel above other windows, or not."""
         on_top = bool(msg.get("value"))
-        style = self.GetWindowStyleFlag()
-        self.SetWindowStyleFlag(style | wx.STAY_ON_TOP if on_top else style & ~wx.STAY_ON_TOP)
+        self.float_on_top(on_top)
         self.settings["on_top"] = on_top
         config.save_settings(self.settings)
         self.emit("on_top", value=bool(self.GetWindowStyleFlag() & wx.STAY_ON_TOP))
