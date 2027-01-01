@@ -63,7 +63,7 @@ class SessionsTests(unittest.TestCase):
     def test_a_run_cut_off_at_the_usage_limit(self):
         sid = "b8af874b-055c-40eb-a8b7-23c7c9e37b78"
         path = self.write(sid, [
-            user("Draw the schematic\n\n<kicad_state>\nThe user is in the PCB editor.\n</kicad_state>"),
+            user("Draw the schematic\n\n<earlier_chat>\nYour last reply\n</earlier_chat>\n\n<kicad_state>\nThe user is in the PCB editor.\n</kicad_state>"),
             {"type": "user", "isMeta": True, "message": {"content": [text("Base directory for this skill: x")]}},
             said(text("Starting with the power sheet."), tool("mcp__kicad__add_schematic_wire",
                  schematicPath=os.path.join(self.project, "Power.kicad_sch")), stop="tool_use"),
@@ -81,6 +81,7 @@ class SessionsTests(unittest.TestCase):
         md = sessions.markdown(path, "My Board", self.project)
         self.assertIn("## 1. User (2026-11-23 10:00 UTC)\n\nDraw the schematic\n", md)
         self.assertNotIn("kicad_state", md)
+        self.assertNotIn("Your last reply", md)
         self.assertIn("**Claude:** Starting with the power sheet.", md)
         self.assertIn("`add_schematic_wire` Power.kicad_sch", md)  # relative to the project
         tail = md[md.index("## Where it stopped"):]

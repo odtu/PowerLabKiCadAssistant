@@ -90,27 +90,42 @@ SUMMARY_MODELS = ("opus", "sonnet")  # aliases (models.py)
 LIVE_THOUGHT_CHARS = 1500  # the end of the thinking so far, shown while Claude thinks
 # Resuming a session sends its whole conversation again with every message. A chat reopened
 # later (its prompt cache long gone), or one past this size, continues in a new session that
-# gets only the user's last prompts and the project (continue_note).
+# gets the user's prompts, Claude's last reply and the project (continue_note). Measured on two
+# whole board designs (2027-01-01): finding its way back cost a new session 5-10% of the run,
+# and carrying the old conversation on would have cost 1.5 to 5 times that.
 FRESH_AFTER_TOKENS = 200_000
-LAST_PROMPTS = 3
 PROJECT_NOTES = ("design-requirements.md", os.path.join("placement", "block-plan.json"),
                  os.path.join("design-review", "design-review.md"))
 
 
-def continue_note(prompts, earlier, cwd):
-    """System-prompt text for a chat continued in a new session."""
-    note = ("\nThis message continues an earlier chat on this project in a new session, to save "
-            "tokens: you don't have its conversation. The user's last prompts before this one, "
-            "oldest first:\n")
-    note += "".join(f"{i}. {p.strip()[:1500]}\n" for i, p in enumerate(prompts, 1)) or "(none)\n"
+def continue_note(events, earlier, cwd):
+    """What Claude is told in a chat continued in a new session. It goes into the message, so
+    it is part of the new conversation and the system prompt stays the same for every session."""
+    first, skipped, last = history.carried_prompts(events)
+    reply = history.last_reply(events)
+    note = ["This message continues an earlier chat on this project in a new session, to save "
+            "tokens: you don't have its conversation."]
+    if first:
+        note.append("The user's first message in that chat:\n" + first)
+    if skipped:
+        note.append(f"({skipped} later messages are left out here.)")
+    note.append("The user's latest messages before this one, oldest first:\n"
+                + ("\n".join(f"{i}. {p}" for i, p in enumerate(last, 1)) or "(none)"))
+    if reply:
+        note.append("Your last reply, which the user may be answering now:\n" + reply)
     found = [n for n in PROJECT_NOTES if os.path.isfile(os.path.join(cwd, n))]
-    note += ("Work out where things stand from the project itself: the board and schematic "
-             "through the kicad tools" + (", and " + ", ".join(found) if found else "") + ". "
-             "Then do what the new message asks. Don't tell the user you started afresh.")
+    note.append("What those messages ask for still holds until it is done or the user changed "
+                "it: the files and results to deliver, limits, and how they want to work. Before "
+                "you call a job finished, go through them for anything still missing. Older "
+                "messages may be about work that was finished long ago: don't do that again.")
+    note.append("For where things stand, start from your last reply"
+                + (" and " + ", ".join(found) if found else "") + ", then look at just the part of "
+                "the board or schematic the new message needs, with the kicad tools. Then do what "
+                "it asks. Don't tell the user you started afresh.")
     if earlier:
-        note += (f" Only if you still can't tell what the user means or how to continue, read "
-                 f"the earlier chat (their prompts and your replies) in {earlier}.")
-    return note + "\n"
+        note.append(f"Only if you still can't tell what the user means or how to continue, read "
+                    f"the earlier chat (their prompts and your replies) in {earlier}.")
+    return "\n\n<earlier_chat>\n" + "\n\n".join(note) + "\n</earlier_chat>"
 
 PANEL_NOTE = (
     "You are running in a narrow command panel docked beside KiCad, one headless "
@@ -352,7 +367,7 @@ SCHEMATIC_CHANGED = ("Claude changed the schematic, but you have unsaved edits i
 _live_panel = None  # the panel that receives reports of this plugin's own exceptions
 
 
-STATE_BLOCK = re.compile(r"\s*<kicad_state>.*?(</kicad_state>|$)", re.S)
+STATE_BLOCK = re.compile(r"\s*<(kicad_state|earlier_chat)>.*?(</\1>|$)", re.S)
 
 
 def strip_state(text):
@@ -1481,12 +1496,12 @@ class ClaudePanel(wx.Frame):
                 users = [i for i, e in enumerate(before) if e["kind"] == "user"]
                 before = before[:users[-1]] if users else before
             earlier = history.write_earlier(snap.cwd, before)
-            fresh = continue_note(history.last_prompts(before, LAST_PROMPTS), earlier, snap.cwd)
+            fresh = continue_note(before, earlier, snap.cwd)
         args = [
             self.claude, "-p",
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
             "--append-system-prompt",
-            snap.context + "\n" + PANEL_NOTE + views_note() + i18n.reply_note(self.lang) + fresh,
+            snap.context + "\n" + PANEL_NOTE + views_note() + i18n.reply_note(self.lang),
         ]
         if not resend:
             files, self.attached = self.attached, []
@@ -1542,7 +1557,7 @@ class ClaudePanel(wx.Frame):
             self.problem("error", f"Could not start Claude Code: {exc}", "claude failed to start",
                          type(exc).__name__)
             return
-        self.proc.stdin.write(f"{text}{attachments.prompt_suffix(files)}\n\n<kicad_state>\n{snap.state}\n</kicad_state>")
+        self.proc.stdin.write(f"{text}{attachments.prompt_suffix(files)}{fresh}\n\n<kicad_state>\n{snap.state}\n</kicad_state>")
         self.proc.stdin.close()
         self.emit("busy", value=True)
         threading.Thread(target=self.read_stream, args=(self.proc,), daemon=True).start()

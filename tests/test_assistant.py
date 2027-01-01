@@ -570,6 +570,12 @@ class ChatHistoryTests(unittest.TestCase):
         self.assertEqual(h.load(self.project + "2"), (None, []))
         h.save(self.project, "abc", [{"kind": "text", "text": str(i)} for i in range(h.MAX_EVENTS + 5)])
         self.assertEqual(len(h.load(self.project)[1]), h.MAX_EVENTS)
+        # A long job drops old steps, but not what the user asked for.
+        job = [{"kind": "user", "text": "Design the board"}] + [{"kind": "tool", "name": "t"}] * h.MAX_EVENTS
+        h.save(self.project, "abc", job + [{"kind": "user", "text": "Go on"}])
+        self.assertEqual(h.prompts(h.load(self.project)[1]), ["Design the board", "Go on"])
+        many = [{"kind": "user", "text": str(i)} for i in range(100)] + job[1:]
+        self.assertEqual(h.prompts(h.kept(many)), ["0"] + [str(i) for i in range(51, 100)])
         h.save(self.project, None, [])  # New chat
         self.assertEqual(os.listdir(self.tmp.name), [])
 
@@ -658,10 +664,12 @@ class ChatHistoryTests(unittest.TestCase):
         second.launch("Carry on")
         args = runs[0][0]
         self.assertNotIn("--resume", args)
-        note = args[args.index("--append-system-prompt") + 1]
-        self.assertIn("1. Prompt 2\n2. Prompt 3\n3. Prompt 4\n", note)
-        self.assertNotIn("Prompt 1", note)
-        self.assertNotIn("Reply 4", note)  # what Claude did isn't sent
+        self.assertNotIn("earlier chat", args[args.index("--append-system-prompt") + 1])
+        note = runs[0][1]
+        self.assertTrue(note.startswith("Carry on\n\n<earlier_chat>\n"))
+        self.assertIn("1. Prompt 0\n2. Prompt 1\n3. Prompt 2\n4. Prompt 3\n5. Prompt 4\n", note)
+        self.assertIn("Reply 4", note)  # where the work stands
+        self.assertNotIn("Reply 3", note)  # the rest of what Claude did isn't sent
         self.assertIn("design-requirements.md", note)
         earlier = self.history.earlier_path(self.project)
         self.assertIn(earlier, note)
@@ -680,7 +688,7 @@ class ChatHistoryTests(unittest.TestCase):
         second.handle({"type": "system", "subtype": "init", "session_id": "s-2"})
         second.launch("And the next")
         self.assertEqual(runs[1][0][runs[1][0].index("--resume") + 1], "s-2")
-        self.assertNotIn("last prompts before this one", runs[1][0][runs[1][0].index("--append-system-prompt") + 1])
+        self.assertNotIn("earlier_chat", runs[1][1])
         # A chat that grew past FRESH_AFTER_TOKENS starts afresh next time too.
         second.proc = None
         second.handle({"type": "result", "subtype": "success", "num_turns": 1,
@@ -688,6 +696,35 @@ class ChatHistoryTests(unittest.TestCase):
         self.assertTrue(second.fresh)
         second.launch("Third")
         self.assertNotIn("--resume", runs[2][0])
+
+    def test_a_continued_chat_keeps_the_task(self):
+        # Two whole board designs lost their task at the new session: the start message was cut
+        # at 1500 characters, before its list of files to deliver, and gone after three answers.
+        from powerlab_assistant import panel as panel_mod
+        h = self.history
+        start = "Design this board. " + "Spec. " * 400 + "Done only when fab/gerbers.zip exists."
+        ask = {"kind": "text", "text": "Next.", "choices": [{"question": "Keep D1?", "options": ["Yes", "No"]}]}
+        events = [{"kind": "user", "text": start}]
+        for _ in range(8):
+            events += [ask, {"kind": "user", "text": "Yes"}]
+        events.append({"kind": "text", "text": "DRC is clean.",
+                       "choices": [{"question": "Blue solder mask?", "options": ["Yes", "No"]}]})
+        note = panel_mod.continue_note(events, "", self.project)
+        self.assertIn(start, note)
+        self.assertEqual(note.count("Yes\n(after the question: Keep D1?)"), 8)
+        # The button for one question sends only the answer: the question must come along.
+        self.assertIn("DRC is clean.\nBlue solder mask? (Yes / No)", note)
+        self.assertEqual(panel_mod.strip_state("ok" + note), "ok")
+        # Past the limit the first message still comes, and the gap is named.
+        long = [{"kind": "user", "text": f"{i} " + "x" * 3000} for i in range(10)]
+        first, skipped, last = h.carried_prompts(long)
+        self.assertEqual((first[:2], skipped, [p[:2] for p in last]), ("0 ", 6, ["7 ", "8 ", "9 "]))
+        # A pasted log as the only message: its start and end, not nothing.
+        first, skipped, last = h.carried_prompts([{"kind": "user", "text": "Fix this: " + "x" * 50000 + " thanks"}])
+        self.assertEqual((first, skipped, len(last)), ("", 0, 1))
+        self.assertLess(len(last[0]), h.PROMPTS_CHARS + 100)
+        self.assertTrue(last[0].startswith("Fix this") and last[0].endswith("thanks"))
+        self.assertEqual(h.last_reply([]), "")
 
     def test_requirements_skill_questions_become_buttons(self):
         # The intake rounds of powerlab-board-requirements must parse as answer buttons:

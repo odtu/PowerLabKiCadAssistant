@@ -14,7 +14,7 @@ import os
 import re
 import time
 
-STATE_TAGS = ("<kicad_state>", "<selection>")  # the panel's context after each prompt
+STATE_TAGS = ("<earlier_chat>", "<kicad_state>", "<selection>")  # the panel's context after each prompt
 DETAIL_KEYS = ("file_path", "path", "schematicPath", "pcbPath", "reference", "componentRef",
                "net", "netName", "name", "skill", "query", "pattern", "command", "url")
 LAST_STEPS = 15  # steps listed under "Where it stopped"
