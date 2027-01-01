@@ -74,6 +74,11 @@ def kicad_ancestor(pid):
     return ancestor_in(processes(), pid)
 
 
+def has_window(pid):
+    """Only looked up on Windows, where asking a closing KiCad was seen to hang it."""
+    return True
+
+
 def process_running(pid):
     try:
         os.kill(pid, 0)

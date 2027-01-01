@@ -135,9 +135,11 @@ def main():
     def watchdog():
         for pid, panel in list(panels.items()):
             # A known KiCad is gone when its process is; otherwise when it stops answering.
-            alive = kicad_window.process_running(pid) if pid else panel.source.alive()
+            running = kicad_window.process_running(pid) if pid else panel.source.alive()
+            # A KiCad that got stuck while closing runs on without a window.
+            alive = running and (not pid or kicad_window.has_window(pid))
             misses[pid] = 0 if alive else misses.get(pid, 0) + 1
-            if misses[pid] >= (1 if pid else 3):
+            if misses[pid] >= (1 if pid and not running else 3):
                 del misses[pid]
                 close_panel(pid)
 

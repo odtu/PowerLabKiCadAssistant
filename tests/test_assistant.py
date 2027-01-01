@@ -1712,7 +1712,8 @@ class TwoKiCadsTests(unittest.TestCase):
             self.skipTest(f"needs kicad-python: {exc}")
         window = types.SimpleNamespace(pipe_names=lambda: {self.shared},
                                        pipe_server=lambda path: 11632,
-                                       kicad_processes=lambda: [(11632, True), (2344, True)])
+                                       kicad_processes=lambda: [(11632, True), (2344, True)],
+                                       has_window=lambda pid: True)
         old, sources.kicad_window = sources.kicad_window, window
         self.addCleanup(setattr, sources, "kicad_window", old)
         source = sources.KiCadSource("pcb", pid=2344)

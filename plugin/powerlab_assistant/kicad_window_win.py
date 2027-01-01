@@ -156,6 +156,11 @@ def process_running(pid):
         k32.CloseHandle(wt.HANDLE(handle))
 
 
+def has_window(pid):
+    """False once that KiCad has closed its windows: it's on its way out, or got stuck there."""
+    return any(window_pid(h) == pid and window_text(h) for h in top_windows())
+
+
 def pipe_names():
     """Names of the named pipes; KiCad's API pipes are named after their socket path."""
     try:
