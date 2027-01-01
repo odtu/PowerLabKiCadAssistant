@@ -1,4 +1,4 @@
-"""Fixes to the KiCad MCP server for issues #79, #80, #81 and #122 (patches/kicad-mcp.patch).
+"""Fixes to the KiCad MCP server for issues #79, #80, #81, #122, #134 and #135 (patches/kicad-mcp.patch).
 
 Run with KiCad's Python, like the other tests:
 
@@ -9,8 +9,11 @@ from the patch text and run here.
 """
 
 import os
+import sys
 import types
 import unittest
+from typing import Any, Dict
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -249,6 +252,170 @@ class PadPositionArgsTests(unittest.TestCase):
         self.assertIn("Missing pad: give pad (e.g. '1' or 'A1') with reference", patch)
         # the JSON-RPC schema lists pad too
         self.assertIn('+                "pad": {  # PowerLab patch (#122)', patch)
+
+
+class NS(types.SimpleNamespace):
+    """A stand-in for a kipy object, equal to itself only."""
+    __hash__ = object.__hash__
+    __eq__ = object.__eq__
+
+
+class FakeVia(NS):
+    pass
+
+
+class FakeBoard:
+    """KiCad's board as kipy gives it: every read returns copies, and update_items writes
+    them back. A track joined to other copper keeps its net, as KiCad does."""
+
+    LAYERS = {"BL_UNKNOWN": 0, "BL_F_Cu": 3, "BL_In1_Cu": 4, "BL_B_Cu": 34, "BL_F_SilkS": 40}
+
+    def __init__(self, joined=()):
+        net = lambda n: NS(name=n)
+        at = lambda x, y: NS(x=x * 10**6, y=y * 10**6)
+        self.joined, self.commits = set(joined), []
+        self.tracks = [NS(id=NS(value=u), start=at(0, y), end=at(10, y), width=200_000, layer=3,
+                          net=net("A"), locked=u == "locked") for u, y in (("t1", 0), ("t2", 5), ("locked", 9))]
+        self.vias = [FakeVia(id=NS(value="v1"), position=at(0, 0), diameter=600_000,
+                             drill_diameter=300_000, net=net("A"), locked=False)]
+
+    def get_tracks(self):
+        return [NS(**vars(t)) for t in self.tracks]
+
+    def get_vias(self):
+        return [FakeVia(**vars(v)) for v in self.vias]
+
+    def get_nets(self):
+        return [NS(name="A"), NS(name="B")]
+
+    def get_enabled_layers(self):
+        return [3, 34, 40]
+
+    def begin_commit(self):
+        return object()
+
+    def update_items(self, items):
+        for item in items:
+            for old in self.tracks + self.vias:
+                if old.id.value == item.id.value:
+                    net = old.net
+                    vars(old).update(vars(item))
+                    if old.id.value in self.joined:
+                        old.net = net
+
+    def push_commit(self, commit, message):
+        self.commits.append(message)
+
+    def drop_commit(self, commit):
+        raise AssertionError("dropped")
+
+    def item(self, uuid):
+        return next(i for i in self.tracks + self.vias if i.id.value == uuid)
+
+
+class ModifyTraceLiveTests(unittest.TestCase):
+    """#134: modify_trace had no live handler, so with KiCad open it changed (or didn't find)
+    the track in the tool's own copy of the board."""
+
+    def call(self, board, **params):
+        added = "\n".join(line[1:] for line in patch_text().split("\n") if line.startswith("+"))
+        start = added.index("    def _ipc_find_track(")
+        source = added[start:added.index("\n    def ", added.index("    def _ipc_modify_trace("))]
+        space = {"Dict": Dict, "Any": Any, "logger": mock.Mock()}
+        exec("class Handlers:\n" + source, space)
+        handlers = space["Handlers"]()
+        handlers.ipc_board_api = NS(_get_board=lambda: board)
+        handlers._normalize_ipc_layer_name = lambda n: n[3:].replace("_", ".")
+        names = {v: k for k, v in board.LAYERS.items()}
+
+        def value(name):
+            if name not in board.LAYERS:
+                raise ValueError(name)
+            return board.LAYERS[name]
+
+        pb2 = types.ModuleType("kipy.proto.board.board_types_pb2")
+        pb2.BoardLayer = NS(Name=names.get, Value=value)
+        board_types = types.ModuleType("kipy.board_types")
+        board_types.Via = FakeVia
+        modules = {"kipy": types.ModuleType("kipy"), "kipy.proto": types.ModuleType("kipy.proto"),
+                   "kipy.proto.board": types.ModuleType("kipy.proto.board"),
+                   "kipy.proto.board.board_types_pb2": pb2, "kipy.board_types": board_types}
+        with mock.patch.dict(sys.modules, modules):
+            return handlers._ipc_modify_trace(params)
+
+    def test_it_is_live(self):
+        self.assertIn('+        "modify_trace": "_ipc_modify_trace",', patch_text())
+
+    def test_width_layer_and_net_in_one_commit(self):
+        board = FakeBoard()
+        r = self.call(board, traceUuid="t1", width=0.33, layer="B.Cu", net="B")
+        self.assertTrue(r["success"], r)
+        t = board.item("t1")
+        self.assertEqual((t.width, t.layer, t.net.name), (330_000, 34, "B"))
+        self.assertEqual(board.commits, ["Modify track"])
+        self.assertEqual(board.item("t2").width, 200_000)
+
+    def test_by_position_and_via(self):
+        board = FakeBoard()
+        self.assertTrue(self.call(board, position={"x": 5, "y": 5.2}, width=0.5)["success"])
+        self.assertEqual(board.item("t2").width, 500_000)
+        # a point on the via means the via; its width is the diameter, above the drill
+        self.assertTrue(self.call(board, position={"x": 0, "y": 0}, width=0.7)["success"])
+        self.assertEqual(board.item("v1").diameter, 700_000)
+        self.assertFalse(self.call(board, traceUuid="v1", width=0.3)["success"])
+        self.assertFalse(self.call(board, position={"x": 50, "y": 50}, width=0.7)["success"])
+
+    def test_a_net_kicad_puts_back_is_a_failure(self):
+        board = FakeBoard(joined=["t1"])
+        r = self.call(board, traceUuid="t1", width=0.4, net="B")
+        self.assertFalse(r["success"])
+        self.assertIn("kept the net 'A'", r["message"])
+        self.assertEqual(r["modifications"], ["width=0.4mm"])
+
+    def test_refusals_change_nothing(self):
+        for params in ({"width": 1}, {"traceUuid": "t1"}, {"traceUuid": "none", "width": 1},
+                       {"traceUuid": "locked", "width": 1}, {"traceUuid": "t1", "width": 0},
+                       {"traceUuid": "t1", "layer": "F.SilkS"}, {"traceUuid": "t1", "layer": "In1.Cu"},
+                       {"traceUuid": "t1", "layer": "Top"}, {"traceUuid": "v1", "layer": "B.Cu"},
+                       {"traceUuid": "t1", "width": 1, "net": "C"}):
+            board = FakeBoard()
+            self.assertFalse(self.call(board, **params)["success"], params)
+            self.assertEqual(board.commits, [], params)
+            self.assertEqual(board.item("t1").width, 200_000, params)
+
+    def test_query_traces_gives_what_modify_trace_needs(self):
+        patch = patch_text()
+        # the live layer was the enum's number, so the layer filter never matched
+        self.assertIn('+                            "layer": BoardLayer.Name(track.layer),', patch)
+        self.assertIn('+                            "id": track.id.value if hasattr(track, "id") else "",', patch)
+        self.assertIn("+      includeVias: z.boolean().optional()", patch)
+
+
+class FetchDatasheetArgsTests(unittest.TestCase):
+    """#135: fetch_datasheet with only a reference failed the schema, with no hint."""
+
+    def fetch(self, **params):
+        text = new_file("python/commands/datasheets.py")
+        start = text.index("def fetch(")
+        body = text[start:text.index('    if params.get("file")', start)]
+        space = {"webbrowser": mock.Mock(), "library_dir": lambda: "lib"}
+        exec(body + "    return {'success': True, 'part': part}\n", space)
+        return space["fetch"](params)
+
+    def test_other_names_for_the_part(self):
+        for name in ("part", "partNumber", "mpn"):
+            self.assertEqual(self.fetch(**{name: " DRV8323RS "})["part"], "DRV8323RS")
+
+    def test_a_reference_says_what_to_do(self):
+        r = self.fetch(reference="U501")
+        self.assertFalse(r["success"])
+        self.assertIn("U501 is a reference, not a part number", r["message"])
+        self.assertIn("part is required", self.fetch()["message"])
+
+    def test_the_schema_lets_them_through(self):
+        text = patch_text()
+        for name in ("partNumber", "mpn", "reference"):
+            self.assertIn(f"+      {name}: z.string().optional().describe(", text)
 
 
 if __name__ == "__main__":

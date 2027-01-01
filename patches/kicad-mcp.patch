@@ -815,10 +815,10 @@ index f635672..7ea84f4 100644
                      "value": value or module.GetValue(),
 diff --git a/python/commands/datasheets.py b/python/commands/datasheets.py
 new file mode 100644
-index 0000000..00950aa
+index 0000000..0fde3b5
 --- /dev/null
 +++ b/python/commands/datasheets.py
-@@ -0,0 +1,642 @@
+@@ -0,0 +1,648 @@
 +"""Datasheet library and reader for the panel (PowerLab patch).
 +
 +fetch_datasheet keeps datasheet PDFs in a library folder of the user's and gets new ones:
@@ -1216,13 +1216,19 @@ index 0000000..00950aa
 +
 +
 +def fetch(params, opener=webbrowser.open):
-+    part = (params.get("part") or "").strip()
++    part = next((str(params[k]).strip() for k in ("part", "partNumber", "mpn")
++                 if str(params.get(k) or "").strip()), "")
 +    maker = (params.get("maker") or "").strip() or None
 +    url = (params.get("url") or "").strip()
 +    lcsc = (params.get("lcsc") or "").strip()
 +    root = library_dir()
 +    if not part:
-+        return {"success": False, "message": "part is required (the part number, e.g. DRV8323RS)"}
++        ref = str(params.get("reference") or "").strip()
++        message = "part is required: the part number, e.g. DRV8323RS"
++        if ref:  # Claude gave only U5 (#135)
++            message += (f". {ref} is a reference, not a part number: read its MPN or Value with "
++                        "get_component_properties (board) or get_schematic_component, then pass that as part")
++        return {"success": False, "message": message}
 +
 +    if params.get("file"):  # a PDF the user attached or saved somewhere
 +        path = os.path.abspath(os.path.expanduser(params["file"]))
@@ -17906,7 +17912,7 @@ index 0000000..b1e4cab
 +        _refill(kboard, params, out)
 +    return out
 diff --git a/python/kicad_api/ipc_backend.py b/python/kicad_api/ipc_backend.py
-index 6f9a813..a2d32a8 100644
+index 6f9a813..e553a3d 100644
 --- a/python/kicad_api/ipc_backend.py
 +++ b/python/kicad_api/ipc_backend.py
 @@ -471,6 +471,30 @@ class IPCBoardAPI(BoardAPI):
@@ -18062,7 +18068,39 @@ index 6f9a813..a2d32a8 100644
  
              self._notify("text_added", {"text": text, "position": {"x": x, "y": y}, "layer": layer})
  
-@@ -1387,6 +1480,7 @@ class IPCBoardAPI(BoardAPI):
+@@ -1296,6 +1389,7 @@ class IPCBoardAPI(BoardAPI):
+     def get_tracks(self) -> List[Dict[str, Any]]:
+         """Get all tracks on the board."""
+         try:
++            from kipy.proto.board.board_types_pb2 import BoardLayer
+             from kipy.util.units import to_mm
+ 
+             board = self._get_board()
+@@ -1309,9 +1403,12 @@ class IPCBoardAPI(BoardAPI):
+                             "start": {"x": to_mm(track.start.x), "y": to_mm(track.start.y)},
+                             "end": {"x": to_mm(track.end.x), "y": to_mm(track.end.y)},
+                             "width": to_mm(track.width),
+-                            "layer": str(track.layer),
++                            # PowerLab patch (#134): str() gave the enum's number ("3"), so
++                            # query_traces' layer filter never matched, and the id as
++                            # protobuf text ('value: "..."').
++                            "layer": BoardLayer.Name(track.layer),
+                             "net": track.net.name if track.net else "",
+-                            "id": str(track.id) if hasattr(track, "id") else "",
++                            "id": track.id.value if hasattr(track, "id") else "",
+                         }
+                     )
+                 except Exception as e:
+@@ -1342,7 +1439,7 @@ class IPCBoardAPI(BoardAPI):
+                             "drill": to_mm(via.drill_diameter),
+                             "net": via.net.name if via.net else "",
+                             "type": str(via.type),
+-                            "id": str(via.id) if hasattr(via, "id") else "",
++                            "id": via.id.value if hasattr(via, "id") else "",
+                         }
+                     )
+                 except Exception as e:
+@@ -1387,6 +1484,7 @@ class IPCBoardAPI(BoardAPI):
          priority: int = 0,
          fill_mode: str = "solid",
          name: str = "",
@@ -18070,7 +18108,7 @@ index 6f9a813..a2d32a8 100644
      ) -> bool:
          """
          Add a copper pour zone to the board.
-@@ -1453,6 +1547,12 @@ class IPCBoardAPI(BoardAPI):
+@@ -1453,6 +1551,12 @@ class IPCBoardAPI(BoardAPI):
              zone._proto.copper_settings.fill_mode = (
                  ZoneFillMode.ZFM_HATCHED if fill_mode == "hatched" else ZoneFillMode.ZFM_SOLID
              )
@@ -18084,7 +18122,7 @@ index 6f9a813..a2d32a8 100644
              # Create outline polyline
              outline = PolyLine()
 diff --git a/python/kicad_interface.py b/python/kicad_interface.py
-index c6ac305..11af25a 100644
+index c6ac305..49e3553 100644
 --- a/python/kicad_interface.py
 +++ b/python/kicad_interface.py
 @@ -36,6 +36,7 @@ if sys.platform == "win32":
@@ -18165,7 +18203,7 @@ index c6ac305..11af25a 100644
              # Eagle import commands
              "import_eagle_project": self.eagle_commands.import_eagle_project,
              # Schematic migration
-@@ -754,15 +773,21 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -754,15 +773,22 @@ class KiCADInterface(SchematicHandlersMixin):
      IPC_CAPABLE_COMMANDS = {
          # Routing commands
          "route_trace": "_ipc_route_trace",
@@ -18175,6 +18213,7 @@ index c6ac305..11af25a 100644
 +        "add_gnd_stitching_vias": "_ipc_add_gnd_stitching_vias",  # PowerLab patch
          "add_net": "_ipc_add_net",
          "delete_trace": "_ipc_delete_trace",
++        "modify_trace": "_ipc_modify_trace",  # PowerLab patch (#134)
          "query_traces": "_ipc_query_traces",
          "get_nets_list": "_ipc_get_nets_list",
          # Zone commands
@@ -18187,7 +18226,7 @@ index c6ac305..11af25a 100644
          # Board commands
          "add_text": "_ipc_add_text",
          "add_board_text": "_ipc_add_text",
-@@ -771,6 +796,10 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -771,6 +797,10 @@ class KiCADInterface(SchematicHandlersMixin):
          "add_board_outline": "_ipc_add_board_outline",
          "add_mounting_hole": "_ipc_add_mounting_hole",
          "get_layer_list": "_ipc_get_layer_list",
@@ -18198,7 +18237,7 @@ index c6ac305..11af25a 100644
          # Component commands
          "place_component": "_ipc_place_component",
          "move_component": "_ipc_move_component",
-@@ -779,11 +808,32 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -779,11 +809,32 @@ class KiCADInterface(SchematicHandlersMixin):
          "get_component_list": "_ipc_get_component_list",
          "get_component_properties": "_ipc_get_component_properties",
          "set_footprint_type": "_ipc_set_footprint_type",
@@ -18231,7 +18270,7 @@ index c6ac305..11af25a 100644
      # Commands that are implemented by the explicit IPC command handlers in
      # command_routes, rather than by the generic IPC_CAPABLE_COMMANDS fast path.
      IPC_DIRECT_COMMANDS = {
-@@ -1021,6 +1071,14 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -1021,6 +1072,14 @@ class KiCADInterface(SchematicHandlersMixin):
                  ):
                      self._downgrade_session_to_swig()
  
@@ -18246,7 +18285,7 @@ index c6ac305..11af25a 100644
              # Check if we can use IPC for this command (real-time UI sync).
              # A session pinned to SWIG never routes board commands over IPC,
              # even when IPC is connected — the GUI may hold a stale copy of
-@@ -1075,6 +1133,22 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -1075,6 +1134,22 @@ class KiCADInterface(SchematicHandlersMixin):
              if handler:
                  # Execute the command
                  result = handler(params)
@@ -18269,7 +18308,7 @@ index c6ac305..11af25a 100644
                  logger.debug(f"Command result: {result}")
  
                  # Add backend indicator
-@@ -1231,11 +1305,15 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -1231,11 +1306,15 @@ class KiCADInterface(SchematicHandlersMixin):
          "replace_board_outline",
          "delete_graphic",
          "update_graphic",
@@ -18285,7 +18324,7 @@ index c6ac305..11af25a 100644
          "refill_zones",
          "import_svg_logo",
          "sync_schematic_to_board",
-@@ -1848,6 +1926,576 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -1848,6 +1927,576 @@ class KiCADInterface(SchematicHandlersMixin):
          state = self._dirty_state(board_path)
          return {"success": True, "boardPath": board_path, **state}
  
@@ -18862,7 +18901,7 @@ index c6ac305..11af25a 100644
      def _handle_batch_move_components(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """Batch move wrapper that preserves the external-edit save guard."""
          if getattr(self, "session_backend", None) == "ipc" and not self._ipc_session_alive():
-@@ -4667,6 +5315,59 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -4667,6 +5316,59 @@ class KiCADInterface(SchematicHandlersMixin):
              logger.error(traceback.format_exc())
              return {"success": False, "message": str(e)}
  
@@ -18922,7 +18961,7 @@ index c6ac305..11af25a 100644
      def _handle_get_elements_in_region(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """List all wires, labels, and symbols within a rectangular region"""
          logger.info("Getting elements in schematic region")
-@@ -4677,7 +5378,8 @@ class KiCADInterface(SchematicHandlersMixin):
+@@ -4677,7 +5379,8 @@ class KiCADInterface(SchematicHandlersMixin):
  
              schematic_path = params.get("schematicPath")
              if not schematic_path:
@@ -18932,7 +18971,7 @@ index c6ac305..11af25a 100644
  
              x1 = float(params.get("x1", 0))
              y1 = float(params.get("y1", 0))
-@@ -4948,6 +5650,10 @@ print("ok")
+@@ -4948,6 +5651,10 @@ print("ok")
                          }
                      self.board = reloaded
                      self._update_command_handlers()
@@ -18943,7 +18982,7 @@ index c6ac305..11af25a 100644
                      logger.info("Zone fill subprocess succeeded")
                      return {
                          "success": True,
-@@ -4982,47 +5688,30 @@ print("ok")
+@@ -4982,47 +5689,30 @@ print("ok")
      # =========================================================================
  
      def _ipc_route_trace(self, params: Dict[str, Any]) -> Dict[str, Any]:
@@ -19010,7 +19049,7 @@ index c6ac305..11af25a 100644
  
      def _ipc_route_arc_trace(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """IPC handler for route_arc_trace - adds copper arc with real-time UI update"""
-@@ -5079,6 +5768,65 @@ print("ok")
+@@ -5079,6 +5769,65 @@ print("ok")
              logger.error(f"IPC route_arc_trace error: {e}")
              return {"success": False, "message": str(e)}
  
@@ -19076,7 +19115,7 @@ index c6ac305..11af25a 100644
      def _ipc_add_via(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """IPC handler for add_via - adds via with real-time UI update"""
          try:
-@@ -5131,21 +5879,37 @@ print("ok")
+@@ -5131,21 +5880,37 @@ print("ok")
              net = params.get("net")
              clearance = params.get("clearance", 0.5)
              min_width = params.get("minWidth", 0.25)
@@ -19121,7 +19160,7 @@ index c6ac305..11af25a 100644
  
              success = self.ipc_board_api.add_zone(
                  points=formatted_points,
-@@ -5156,6 +5920,7 @@ print("ok")
+@@ -5156,6 +5921,7 @@ print("ok")
                  priority=priority,
                  fill_mode=fill_type,
                  name=name,
@@ -19129,7 +19168,7 @@ index c6ac305..11af25a 100644
              )
  
              return {
-@@ -5179,6 +5944,65 @@ print("ok")
+@@ -5179,6 +5945,65 @@ print("ok")
              logger.error(f"IPC add_copper_pour error: {e}")
              return {"success": False, "message": str(e)}
  
@@ -19195,7 +19234,7 @@ index c6ac305..11af25a 100644
      def _ipc_refill_zones(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """IPC handler for refill_zones - refills all zones with real-time UI update"""
          try:
-@@ -5204,12 +6028,18 @@ print("ok")
+@@ -5204,12 +6029,18 @@ print("ok")
              layer = params.get("layer", "F.SilkS")
              size = params.get("size", 1.0)
              rotation = params.get("rotation", 0)
@@ -19216,7 +19255,7 @@ index c6ac305..11af25a 100644
                  "success": success,
                  "message": (
                      f"Added text '{text}' (visible in KiCAD UI)"
-@@ -5217,6 +6047,10 @@ print("ok")
+@@ -5217,6 +6048,10 @@ print("ok")
                      else "Failed to add text"
                  ),
              }
@@ -19227,7 +19266,7 @@ index c6ac305..11af25a 100644
          except Exception as e:
              logger.error(f"IPC add_text error: {e}")
              return {"success": False, "message": str(e)}
-@@ -5349,6 +6183,19 @@ print("ok")
+@@ -5349,6 +6184,19 @@ print("ok")
                  x = x * 0.0254
                  y = y * 0.0254
  
@@ -19247,7 +19286,7 @@ index c6ac305..11af25a 100644
              success = self.ipc_board_api.move_component(
                  reference=reference, x=x, y=y, rotation=rotation
              )
-@@ -5356,7 +6203,9 @@ print("ok")
+@@ -5356,7 +6204,9 @@ print("ok")
              return {
                  "success": success,
                  "message": (
@@ -19258,9 +19297,157 @@ index c6ac305..11af25a 100644
                      if success
                      else "Failed to move component"
                  ),
-@@ -5456,11 +6305,306 @@ print("ok")
+@@ -5455,12 +6305,430 @@ print("ok")
+             logger.error(f"IPC save_project error: {e}")
              return {"success": False, "message": str(e)}
  
++    def _ipc_find_track(self, items, trace_uuid, position, layer=None):
++        """[the track or via of KiCad's board with that UUID, or nearest to position within
++        1 mm], or [] (PowerLab patch, for delete_trace and modify_trace)."""
++        import math
++        import re
++
++        from kipy.board_types import Via
++        from kipy.proto.board.board_types_pb2 import BoardLayer
++
++        if trace_uuid:
++            # query_traces reports the live UUID as kipy's KIID text ('value: "..."')
++            m = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", trace_uuid)
++            wanted = m.group(0).lower() if m else trace_uuid
++            return [it for it in items if it.id.value.lower() == wanted]
++        scale = {"mm": 1_000_000, "mil": 25_400, "inch": 25_400_000}.get(position.get("unit", "mm"), 1_000_000)
++        px, py = float(position["x"]) * scale, float(position["y"]) * scale
++
++        def distance(it):
++            if isinstance(it, Via):
++                return math.hypot(it.position.x - px, it.position.y - py)
++            ax, ay, bx, by = it.start.x, it.start.y, it.end.x, it.end.y
++            dx, dy = bx - ax, by - ay
++            n2 = dx * dx + dy * dy
++            t = 0.0 if n2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / n2))
++            return math.hypot(ax + t * dx - px, ay + t * dy - py)
++
++        near = [
++            it for it in items
++            if not layer or isinstance(it, Via)
++            or self._normalize_ipc_layer_name(BoardLayer.Name(it.layer)) == layer
++        ]
++        # a point on a via means the via, not a track that ends there
++        on_via = [it for it in near if isinstance(it, Via) and distance(it) <= it.diameter / 2]
++        best = min(on_via or near, key=distance) if near else None
++        return [best] if best is not None and distance(best) < 1_000_000 else []
++
++    def _ipc_modify_trace(self, params: Dict[str, Any]) -> Dict[str, Any]:
++        """IPC handler for modify_trace (PowerLab patch, #134).
++
++        It had none, so with KiCad open it looked for the track in the tool's own copy of
++        the board: not found, or changed there only. Now it changes the width, layer or net
++        of the track (width of a via: its diameter) in KiCad's board, in one commit.
++        """
++        try:
++            from kipy.board_types import Via
++            from kipy.proto.board.board_types_pb2 import BoardLayer
++
++            trace_uuid = params.get("traceUuid") or params.get("uuid")
++            position = params.get("position")
++            width, layer, net_name = params.get("width"), params.get("layer"), params.get("net")
++            if not trace_uuid and not position:
++                return {
++                    "success": False,
++                    "message": "Missing trace identifier",
++                    "errorDetails": "Provide either 'traceUuid' or 'position' to identify the trace",
++                }
++            if width is None and not layer and not net_name:
++                return {
++                    "success": False,
++                    "message": "No modifications specified",
++                    "errorDetails": "Provide at least one of: width, layer, net",
++                }
++            if width is not None and float(width) <= 0:
++                return {"success": False, "message": "width must be more than 0 mm"}
++            board = self.ipc_board_api._get_board()
++            found = self._ipc_find_track(
++                list(board.get_tracks()) + list(board.get_vias()), trace_uuid, position)
++            if not found:
++                return {
++                    "success": False,
++                    "message": "Track not found",
++                    "errorDetails": "Nothing in KiCad's board matches; list the tracks with query_traces "
++                                    "(includeVias: true) for their UUIDs and positions",
++                }
++            item = found[0]
++            is_via = isinstance(item, Via)
++            if getattr(item, "locked", False):
++                return {"success": False, "message": "That copper is locked; unlock it in KiCad first"}
++            changes = []
++            if width is not None:
++                nm = int(round(float(width) * 1_000_000))
++                if is_via:
++                    if nm <= item.drill_diameter:
++                        return {"success": False, "message": "A via's diameter must be larger than its drill "
++                                                             f"({item.drill_diameter / 1e6:g} mm)"}
++                    item.diameter = nm
++                else:
++                    item.width = nm
++                changes.append(f"width={width}mm")
++            if layer:
++                if is_via:
++                    return {"success": False, "message": "That is a via: it has no single layer to change"}
++                try:
++                    layer_id = BoardLayer.Value("BL_" + str(layer).replace(".", "_"))
++                except ValueError:
++                    layer_id = None
++                if layer_id is None or not str(layer).endswith(".Cu") or (
++                        layer_id not in board.get_enabled_layers()):
++                    return {
++                        "success": False,
++                        "message": "Invalid layer",
++                        "errorDetails": f"'{layer}' isn't a copper layer of this board",
++                    }
++                item.layer = layer_id
++                changes.append(f"layer={layer}")
++            if net_name:
++                net = next((n for n in board.get_nets() if n.name == net_name), None)
++                if net is None:
++                    return {
++                        "success": False,
++                        "message": "Invalid net",
++                        "errorDetails": f"Net '{net_name}' not found",
++                    }
++                item.net = net
++                changes.append(f"net={net_name}")
++            commit = board.begin_commit()
++            try:
++                board.update_items([item])
++                board.push_commit(commit, "Modify track")
++            except Exception:
++                board.drop_commit(commit)
++                raise
++            if net_name:
++                # KiCad gives a track back the net of the copper it touches, without an error
++                now = self._ipc_find_track(
++                    list(board.get_tracks()) + list(board.get_vias()), item.id.value, None)
++                kept = (now[0].net.name if now[0].net else "") if now else None
++                if kept != net_name:
++                    done = [c for c in changes if not c.startswith("net=")]
++                    return {
++                        "success": False,
++                        "message": f"KiCad kept the net '{kept}': the track touches copper of that net",
++                        "errorDetails": "Delete it and route it on the other net, clear of that copper"
++                                        + (f". Changed: {', '.join(done)}" if done else ""),
++                        "uuid": item.id.value,
++                        "modifications": done,
++                    }
++            return {
++                "success": True,
++                "message": f"Modified {'via' if is_via else 'track'} in KiCad's board: {', '.join(changes)}",
++                "uuid": item.id.value,
++                "modifications": changes,
++            }
++        except Exception as e:
++            logger.error(f"IPC modify_trace error: {e}")
++            return {"success": False, "message": "Failed to modify trace", "errorDetails": str(e)}
++
      def _ipc_delete_trace(self, params: Dict[str, Any]) -> Dict[str, Any]:
 -        """IPC handler for delete_trace - Note: IPC doesn't support direct trace deletion yet"""
 -        # IPC API doesn't have a direct delete track method
@@ -19276,8 +19463,6 @@ index c6ac305..11af25a 100644
 +        handler; nothing found is a failure.
 +        """
 +        try:
-+            import math
-+
 +            from kipy.board_types import Via
 +            from kipy.proto.board.board_types_pb2 import BoardLayer
 +
@@ -19302,30 +19487,8 @@ index c6ac305..11af25a 100644
 +                    and (include_vias or not isinstance(it, Via))
 +                    and (not layer or isinstance(it, Via) or layer_of(it) == layer)
 +                ]
-+            elif trace_uuid:
-+                # query_traces reports the live UUID as kipy's KIID text ('value: "..."')
-+                import re
-+
-+                m = re.search(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}", trace_uuid)
-+                wanted = m.group(0).lower() if m else trace_uuid
-+                found = [it for it in items if it.id.value.lower() == wanted]
 +            else:
-+                scale = {"mm": 1_000_000, "mil": 25_400, "inch": 25_400_000}.get(position.get("unit", "mm"), 1_000_000)
-+                px, py = float(position["x"]) * scale, float(position["y"]) * scale
-+
-+                def distance(it):
-+                    if isinstance(it, Via):
-+                        return math.hypot(it.position.x - px, it.position.y - py)
-+                    ax, ay, bx, by = it.start.x, it.start.y, it.end.x, it.end.y
-+                    dx, dy = bx - ax, by - ay
-+                    n2 = dx * dx + dy * dy
-+                    t = 0.0 if n2 == 0 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / n2))
-+                    return math.hypot(ax + t * dx - px, ay + t * dy - py)
-+                near = [it for it in items if not layer or isinstance(it, Via) or layer_of(it) == layer]
-+                # a point on a via means the via, not a track that ends there
-+                on_via = [it for it in near if isinstance(it, Via) and distance(it) <= it.diameter / 2]
-+                best = min(on_via or near, key=distance) if near else None
-+                found = [best] if best is not None and distance(best) < 1_000_000 else []
++                found = self._ipc_find_track(items, trace_uuid, position, layer)
 +            if not found:
 +                return {
 +                    "success": False,
@@ -19570,7 +19733,7 @@ index c6ac305..11af25a 100644
  
      def _ipc_query_traces(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """IPC handler for query_traces - reads traces from the live KiCAD board."""
-@@ -5558,11 +6702,20 @@ print("ok")
+@@ -5558,11 +6826,20 @@ print("ok")
          and correctly generates PCB_SHAPE arcs for rounded corners.
          """
          shape = params.get("shape", "rectangle")
@@ -19591,7 +19754,7 @@ index c6ac305..11af25a 100644
              return self.board_commands.add_board_outline(params)
  
          try:
-@@ -5614,6 +6767,50 @@ print("ok")
+@@ -5614,6 +6891,50 @@ print("ok")
              logger.error(f"IPC add_board_outline error: {e}")
              return {"success": False, "message": str(e)}
  
@@ -19642,7 +19805,7 @@ index c6ac305..11af25a 100644
      def _ipc_add_mounting_hole(self, params: Dict[str, Any]) -> Dict[str, Any]:
          """IPC handler for add_mounting_hole - adds mounting hole with real-time UI update"""
          try:
-@@ -5833,6 +7030,100 @@ print("ok")
+@@ -5833,6 +7154,100 @@ print("ok")
              logger.error(f"IPC set_footprint_type error: {e}")
              return {"success": False, "message": str(e)}
  
@@ -21677,10 +21840,10 @@ index d3737bc..605818d 100644
    // Suggest Placement Tool
    // ------------------------------------------------------
 diff --git a/src/tools/datasheet.ts b/src/tools/datasheet.ts
-index 94dffc6..6de7011 100644
+index 94dffc6..9a22919 100644
 --- a/src/tools/datasheet.ts
 +++ b/src/tools/datasheet.ts
-@@ -109,4 +109,140 @@ Example: get_datasheet_url("C179739")
+@@ -109,4 +109,148 @@ Example: get_datasheet_url("C179739")
        };
      },
    );
@@ -21696,7 +21859,15 @@ index 94dffc6..6de7011 100644
 +      "then copies it into the library. Tell the user before you open their browser. Never try to get round a refusal another way. " +
 +      "With file: adds a PDF the user attached or saved (it stays where it is). Use the exact part number the user has, suffix included.",
 +    {
-+      part: z.string().describe("Part number, as on the BOM, e.g. DRV8323RS, IPB017N10N5"),
++      // PowerLab patch (#135): optional here, so that a call with another name for it (or with
++      // only the reference) gets Python's explanation, not a validation error.
++      part: z
++        .string()
++        .optional()
++        .describe("Required: the part number, as on the BOM, e.g. DRV8323RS, IPB017N10N5 (not the reference U5)"),
++      partNumber: z.string().optional().describe("Same as part"),
++      mpn: z.string().optional().describe("Same as part"),
++      reference: z.string().optional().describe("Not enough by itself: look up the component's part number and give it as part"),
 +      maker: z.string().optional().describe("Manufacturer, e.g. TI, Infineon, onsemi; the library's folder for it"),
 +      url: z.string().optional().describe("The manufacturer's (or a major distributor's) PDF link, http(s)"),
 +      lcsc: z
@@ -22220,7 +22391,7 @@ index 902f7b1..bf909a6 100644
      name: "digikey",
      description:
 diff --git a/src/tools/routing.ts b/src/tools/routing.ts
-index 27f6b90..4137efe 100644
+index 27f6b90..5b46e14 100644
 --- a/src/tools/routing.ts
 +++ b/src/tools/routing.ts
 @@ -30,7 +30,7 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
@@ -22316,7 +22487,20 @@ index 27f6b90..4137efe 100644
      },
      async (args: any) => {
        const result = await callKicadScript("add_copper_pour", args);
-@@ -228,7 +284,7 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+@@ -196,10 +252,11 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+   // Query traces tool
+   server.tool(
+     "query_traces",
+-    "Query traces on the board with optional filters by net, layer, or bounding box.",
++    "Query traces on the board with optional filters by net, layer, or bounding box. Each comes with its uuid (for modify_trace and delete_trace).",
+     {
+       net: z.string().optional().describe("Filter by net name"),
+       layer: z.string().optional().describe("Filter by layer name"),
++      includeVias: z.boolean().optional().describe("List the vias too (default false)"),
+       boundingBox: z
+         .object({
+           x1: z.number(),
+@@ -228,7 +285,7 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
    // Query zones tool
    server.tool(
      "query_zones",
@@ -22325,7 +22509,7 @@ index 27f6b90..4137efe 100644
      {
        net: z.string().optional().describe("Filter by net name"),
        layer: z
-@@ -259,6 +315,85 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+@@ -259,6 +316,85 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
      },
    );
  
@@ -22411,7 +22595,29 @@ index 27f6b90..4137efe 100644
    // ------------------------------------------------------
    // Add GND Stitching Vias Tool
    //
-@@ -395,9 +530,26 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+@@ -372,10 +508,18 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+   // Modify trace tool
+   server.tool(
+     "modify_trace",
+-    "Modify an existing trace (change width, layer, or net).",
++    "Modify an existing trace in place (change width, layer, or net), found by UUID or by a position on it. Works on KiCad's open board.",
+     {
+-      traceUuid: z.string().describe("UUID of the trace to modify"),
+-      width: z.number().optional().describe("New trace width in mm"),
++      traceUuid: z.string().optional().describe("UUID of the trace to modify (from query_traces)"),
++      position: z
++        .object({
++          x: z.number(),
++          y: z.number(),
++          unit: z.enum(["mm", "mil", "inch"]).optional(),
++        })
++        .optional()
++        .describe("Instead of traceUuid: a point on the trace (the nearest within 1 mm)"),
++      width: z.number().optional().describe("New trace width in mm (for a via, its diameter)"),
+       layer: z.string().optional().describe("New layer name"),
+       net: z.string().optional().describe("New net name"),
+     },
+@@ -395,9 +539,26 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
    // Create netclass tool
    server.tool(
      "create_netclass",
@@ -22439,7 +22645,7 @@ index 27f6b90..4137efe 100644
        traceWidth: z.number().optional().describe("Default trace width in mm"),
        clearance: z.number().optional().describe("Clearance in mm"),
        viaDiameter: z.number().optional().describe("Via diameter in mm"),
-@@ -510,7 +662,7 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+@@ -510,7 +671,7 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
    // Route pad to pad tool
    server.tool(
      "route_pad_to_pad",
@@ -22448,7 +22654,7 @@ index 27f6b90..4137efe 100644
      {
        fromRef: z.string().describe("Reference of the source component (e.g. 'U2')"),
        fromPad: z
-@@ -520,9 +672,40 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
+@@ -520,9 +681,40 @@ export function registerRoutingTools(server: McpServer, callKicadScript: Functio
        toPad: z
          .union([z.string(), z.number()])
          .describe("Pad number on the target component (e.g. '15' or 15)"),
