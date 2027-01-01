@@ -172,15 +172,96 @@ class RoutingRulesTextTests(unittest.TestCase):
         self.assertIn("**Arcs are fine anywhere and preferred on high-speed traces**", rules)
         self.assertIn("**Same-net pads next to each other connect directly**", rules)
         self.assertIn("**Parallel runs stay parallel.**", rules)
-        self.assertIn("**GND pours and planes always use thermal reliefs, never solid**", rules)
+        self.assertIn("**GND pours and planes use thermal reliefs**", rules)
+        self.assertIn("**Exception, a switching converter's power stage:**", rules)
         self.assertIn("| Default | 0.15 mm | 0.2 mm | 0.3 / 0.6 |", rules)  # signals at 0.15 mm
         self.assertIn('`preset: "powerlab"`', rules)  # Board Setup itself, not only .kicad_dru
         self.assertIn("Pad_D1.5mm_Drill0.8mm", rules)  # small test points
         self.assertIn("`check_routing`", rules)
 
+    def test_converter_gnd_pads_connect_solid(self):
+        # "GND always on spokes" put a buck IC's exposed pad on them, against the handbook.
+        self.assertIn('`edit_component` with `padConnections`, e.g. `{"9": "solid"}`', self.read("powerlab-autoroute"))
+        for skill in ("powerlab-autoroute", "powerlab-design-review"):
+            self.assertIn("`spoked_power_gnd`", self.read(skill))
+        for skill in ("powerlab-autoroute", "powerlab-visual-review"):
+            self.assertNotIn("GND always does", self.read(skill))
+            self.assertNotIn("never solid", self.read(skill))
+
     def test_reviews_measure_the_routing(self):
         self.assertIn("**Routing, measured.** `check_routing`", self.read("powerlab-design-review"))
         self.assertIn("**measure with `check_routing`**", self.read("powerlab-visual-review"))
+
+
+class PowerStageTests(unittest.TestCase):
+    """spoked_power_gnd: which GND pads belong to a converter's power stage."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.ps = load("python/commands/power_stage.py")
+
+    @staticmethod
+    def part(ref, *pads):
+        """pads: (number, net, x, y[, area[, more]])"""
+        return {"ref": ref, "pads": [dict({"number": p[0], "net": p[1], "at": (p[2], p[3]), "fn": "", "tht": False,
+                                           "area": p[4] if len(p) > 4 else 1.0,
+                                           "joins": {"F.Cu": "thermal"} if "GND" in p[1] else {}},
+                                          **(p[5] if len(p) > 5 else {})) for p in pads]}
+
+    def buck(self):
+        p = self.part
+        return [
+            p("U1", ("1", "GND", 0, 0), ("2", "/VIN", 0, 1), ("3", "/SW", 3, 0), ("4", "/EN", 0, 2),
+              ("5", "Net-(U1-VCC)", 3, 2), ("9", "GND", 1.5, 1, 7.0), ("9", "GND", 1.5, 1.5, 0.25, {"tht": True})),
+            p("L1", ("1", "/SW", 5, 0, 6.0), ("2", "+5V", 9, 0, 6.0)),
+            p("C1", ("1", "/VIN", -2, 0), ("2", "GND", -2, 1)),
+            p("C2", ("1", "+5V", 11, 0), ("2", "GND", 11, 2)),
+            p("C3", ("1", "Net-(U1-VCC)", 4, 3), ("2", "GND", 4, 4)),  # the IC's own supply
+            p("C4", ("1", "/SW", 3, 1), ("2", "/BST", 3, 2)),  # bootstrap
+            p("C5", ("1", "+5V", 60, 0), ("2", "GND", 60, 1)),  # at a load far away
+            p("C6", ("1", "+5V", 12, 4), ("2", "GND", 12, 6, 2.0, {"tht": True})),  # electrolytic
+            p("U2", ("1", "+5V", 20, 0), ("2", "GND", 20, 1)),  # a load on the output
+        ]
+
+    def refs(self, parts):
+        return {f["ref"]: f["pads"] for f in self.ps.spoked(parts)}
+
+    def test_the_ic_and_its_input_and_output_capacitors(self):
+        self.assertEqual(self.refs(self.buck()), {"U1": ["1", "9"], "C1": ["2"], "C2": ["2"]})
+
+    def test_solid_pads_are_fine(self):
+        parts = self.buck()
+        for part in parts:
+            for pad in part["pads"]:
+                pad["joins"] = {layer: "solid" for layer in pad["joins"]}
+        self.assertEqual(self.ps.spoked(parts), [])
+
+    def test_boost(self):
+        p = self.part
+        parts = [p("U1", ("1", "GND", 0, 0), ("2", "/SW", 1, 0), ("3", "/HV", 2, 0, 1.0, {"fn": "VOUT"})),
+                 p("L1", ("1", "+3V3", -3, 0, 4.0), ("2", "/SW", -1, 0, 4.0)),
+                 p("C1", ("1", "+3V3", -4, 0), ("2", "GND", -4, 1)),
+                 p("C2", ("1", "/HV", 4, 0), ("2", "GND", 4, 1))]
+        self.assertEqual(set(self.refs(parts)), {"U1", "C1", "C2"})
+
+    def test_not_a_converter(self):
+        small = self.buck()  # an RF or filter inductor
+        for pad in small[1]["pads"]:
+            pad["area"] = 0.3
+        self.assertEqual(self.refs(small), {})
+        mcu = self.buck()  # an MCU with a converter inside
+        mcu[0]["pads"] += self.part("U1", *[(str(n), f"/IO{n}", 0, n) for n in range(10, 50)])["pads"]
+        self.assertEqual(self.refs(mcu), {})
+        bead = self.buck()  # an LC filter: capacitors on both sides, no switch node
+        bead.append(self.part("C9", ("1", "/SW", 4, 1), ("2", "GND", 4, 2)))
+        self.assertEqual(self.refs(bead), {})
+
+    def test_the_finding_names_the_fix(self):
+        rc = load("python/commands/routing_check.py")
+        found = rc.analyse([], [], [], spoked=self.ps.spoked(self.buck()))
+        self.assertEqual({f["kind"] for f in found}, {"spoked_power_gnd"})
+        self.assertIn("edit_component padConnections", found[0]["detail"])
+        self.assertEqual(rc.analyse([], [], [], params={"nets": ["/SW"]}, spoked=self.ps.spoked(self.buck())), [])
 
 
 if __name__ == "__main__":

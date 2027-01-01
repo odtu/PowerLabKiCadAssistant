@@ -715,7 +715,7 @@ index 0000000..cfdd6ad
 +    out["source"] = "KiCad's open board"
 +    return out
 diff --git a/python/commands/component.py b/python/commands/component.py
-index f635672..7ea84f4 100644
+index f635672..e1b284f 100644
 --- a/python/commands/component.py
 +++ b/python/commands/component.py
 @@ -149,6 +149,8 @@ class ComponentCommands(PlacementOptimizerCommands):
@@ -752,17 +752,33 @@ index f635672..7ea84f4 100644
                      moved.append(
                          {
                              "reference": ref,
-@@ -495,6 +500,27 @@ class ComponentCommands(PlacementOptimizerCommands):
+@@ -495,6 +500,43 @@ class ComponentCommands(PlacementOptimizerCommands):
                      "errorDetails": f"Could not find component: {reference}",
                  }
  
-+            # PowerLab patch: {pad number: net name}, "*" for every pad, "" for no net.
++            # PowerLab patch: {pad number: net name}, "*" for every pad, "" for no net; and
++            # {pad number: "solid" | "thermal" | "zone"}, how the pad joins its net's pours.
 +            # Checked before anything changes; NPTH pads can't take a net.
 +            pad_nets = params.get("padNets") or {}
-+            if pad_nets and not footprint:
++            pad_connections = params.get("padConnections") or {}
++            styles = {
++                "solid": pcbnew.ZONE_CONNECTION_FULL,
++                "thermal": pcbnew.ZONE_CONNECTION_THERMAL,
++                "zone": pcbnew.ZONE_CONNECTION_INHERITED,
++            }
++            bad = sorted({str(v) for v in pad_connections.values() if v not in styles})
++            if bad:
++                return {
++                    "success": False,
++                    "message": "Unknown pad connection",
++                    "errorDetails": f"{', '.join(bad)}: use solid, thermal or zone (as the pour says)",
++                }
++            if (pad_nets or pad_connections) and not footprint:
 +                pads = list(module.Pads())
 +                numbers = sorted({pad.GetNumber() for pad in pads})
-+                unknown = [n for n in pad_nets if n != "*" and n not in numbers]
++                unknown = [
++                    n for n in {**pad_nets, **pad_connections} if n != "*" and n not in numbers
++                ]
 +                if unknown:
 +                    return {
 +                        "success": False,
@@ -780,7 +796,7 @@ index f635672..7ea84f4 100644
              # Update properties
              if new_reference:
                  module.SetReference(new_reference)
-@@ -563,12 +589,32 @@ class ComponentCommands(PlacementOptimizerCommands):
+@@ -563,12 +605,44 @@ class ComponentCommands(PlacementOptimizerCommands):
                  self.board.Add(new_module)
                  if was_flipped and not new_module.IsFlipped():
                      new_module.Flip(new_module.GetPosition(), False)
@@ -806,10 +822,23 @@ index f635672..7ea84f4 100644
 +                    pad.SetNet(net)
 +                    changed_pads.append({"pad": number, "net": net_name})
 +
++            connected_pads = []
++            for pad in module.Pads() if pad_connections else []:
++                number = pad.GetNumber()
++                style = pad_connections.get(number, pad_connections.get("*"))
++                if style is None or pad.GetAttribute() == pcbnew.PAD_ATTRIB_NPTH:
++                    continue
++                pad.SetLocalZoneConnection(styles[style])
++                connected_pads.append({"pad": number, "connection": style})
++
              return {
                  "success": True,
-                 "message": f"Updated component: {reference}",
+-                "message": f"Updated component: {reference}",
++                "message": f"Updated component: {reference}"
++                + (". Run refill_zones: the pours still have the old connection"
++                   if connected_pads else ""),
 +                "padNets": changed_pads,
++                "padConnections": connected_pads,
                  "component": {
                      "reference": new_reference or reference,
                      "value": value or module.GetValue(),
@@ -4797,6 +4826,102 @@ index 0000000..052abc5
 +        text = text[:close] + f"(net {PLACEHOLDER_NET})\n    " + text[close:]
 +    return text, dropped
 +
+diff --git a/python/commands/power_stage.py b/python/commands/power_stage.py
+new file mode 100644
+index 0000000..3d92636
+--- /dev/null
++++ b/python/commands/power_stage.py
+@@ -0,0 +1,90 @@
++"""
++Switching converters on a board (PowerLab patch), for check_routing's spoked_power_gnd.
++
++GND pads join their pours with thermal reliefs, so they can be soldered. In a converter's power
++stage the spokes do harm: they add inductance to the switching loop and thermal resistance
++under the IC. So there (powerlab-pcb-design-rules 3.3) these pads connect solid: the converter
++IC's GND pins, exposed pad and the thermal vias in its footprint, and the GND pads of its input
++and output capacitors. Through-hole capacitor leads keep their spokes: in a solid plane they
++can't be soldered well.
++
++Nothing on a board says "this is a converter", so it is read from the connections: an IC with a
++pin on a power inductor's switch node. No pcbnew here.
++"""
++
++import math
++import re
++from typing import Any, Dict, List, Sequence
++
++INDUCTOR_PAD = 1.0  # mm2; smaller pads are RF and filter inductors (0402, 0603)
++MAX_PINS = 40  # pads; larger ICs are MCUs with a converter inside, not power stages
++CAP_REACH = 8.0  # mm from a capacitor's GND pad to the nearest pad of the IC or its inductor
++RAIL_PIN = re.compile(r"^(P|A|S)?V?(IN|OUT)\d*$|^PVDD\d*$|^VM\d*$")
++RAIL_NET = re.compile(r"V_?IN|V_?OUT|VBUS|VBAT")
++
++
++def is_gnd(net: str) -> bool:
++    return "GND" in net.rsplit("/", 1)[-1].upper()
++
++
++def _is(part: Dict[str, Any], prefix: str) -> bool:
++    return re.match(rf"^({prefix})\d", part["ref"]) is not None
++
++
++def _nets(part: Dict[str, Any]) -> set:
++    return {p["net"] for p in part["pads"] if p["net"]}
++
++
++def converters(parts: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
++    """[{"ic", "inductor", "switch", "caps"}] with the parts themselves.
++
++    parts: [{"ref", "pads": [{"number", "net", "at", "area", "tht", "fn"}]}]; fn is the pin's
++    name in the symbol ("VIN"), "" when the board doesn't have it."""
++    caps = [p for p in parts if _is(p, "C") and len(_nets(p)) == 2 and any(map(is_gnd, _nets(p)))]
++    bypassed = {n for c in caps for n in _nets(c) if not is_gnd(n)}
++    out = []
++    for coil in parts:
++        nets = _nets(coil)
++        if not _is(coil, "L") or len(nets) != 2 or any(map(is_gnd, nets)):
++            continue
++        if min(p["area"] for p in coil["pads"] if p["net"]) < INDUCTOR_PAD:
++            continue
++        # The switch node is the side without a capacitor to GND; the other side is a rail,
++        # and every IC it supplies sits on it too.
++        switch = [n for n in nets if n not in bypassed]
++        if len(switch) != 1:
++            continue
++        for ic in parts:
++            if (not _is(ic, "U|IC|PS") or switch[0] not in _nets(ic) or len(ic["pads"]) >= MAX_PINS
++                    or not any(map(is_gnd, _nets(ic)))):
++                continue
++            rails = (nets - set(switch)) | {
++                p["net"] for p in ic["pads"] if p["net"] in bypassed
++                and (RAIL_PIN.match(p.get("fn", "").upper())
++                     or RAIL_NET.search(p["net"].rsplit("/", 1)[-1].upper()))}
++            near = [p["at"] for p in ic["pads"] + coil["pads"]]
++            out.append({"ic": ic, "inductor": coil, "switch": switch[0], "caps": [
++                c for c in caps if _nets(c) & rails
++                and min(math.dist(p["at"], q) for p in c["pads"] if is_gnd(p["net"]) for q in near)
++                <= CAP_REACH]})
++    return out
++
++
++def spoked(parts: Sequence[Dict[str, Any]]) -> List[Dict[str, Any]]:
++    """The power-stage GND pads joined to a pour by spokes, one entry a part:
++    {"ref", "net", "pads" (numbers), "at", "layer", "why"}. A pad's "joins" is {layer: "thermal"
++    | "solid" | "none"} for the pours of its net over it."""
++    found: Dict[str, Dict[str, Any]] = {}
++    for conv in converters(parts):
++        ic, name = conv["ic"], f"{conv['ic']['ref']} with {conv['inductor']['ref']}"
++        for part in [ic] + conv["caps"]:
++            bad = [p for p in part["pads"] if is_gnd(p["net"]) and "thermal" in p["joins"].values()
++                   and (part is ic or not p["tht"])]
++            if bad and part["ref"] not in found:
++                worst = max(bad, key=lambda p: p["area"])
++                found[part["ref"]] = {
++                    "ref": part["ref"], "net": worst["net"], "at": worst["at"],
++                    "pads": sorted({p["number"] for p in bad}),
++                    "layer": ",".join(sorted({l for p in bad for l, j in p["joins"].items() if j == "thermal"})),
++                    "why": f"{'the converter IC' if part is ic else 'an input or output capacitor'} of {name}"}
++    return list(found.values())
 diff --git a/python/commands/powerlab_route.py b/python/commands/powerlab_route.py
 new file mode 100644
 index 0000000..c78a30b
@@ -16109,10 +16234,10 @@ index be3cf94..a5289a5 100644
                  zone.SetFillMode(pcbnew.ZONE_FILL_MODE_HATCH_PATTERN)
 diff --git a/python/commands/routing_check.py b/python/commands/routing_check.py
 new file mode 100644
-index 0000000..ce02c3b
+index 0000000..e6d059a
 --- /dev/null
 +++ b/python/commands/routing_check.py
-@@ -0,0 +1,415 @@
+@@ -0,0 +1,461 @@
 +"""
 +check_routing (PowerLab patch): routing style, measured the way a reviewer looks at tracks.
 +
@@ -16128,7 +16253,9 @@ index 0000000..ce02c3b
 +- detour: two pads of a net joined by tracks much longer than the straight line between them
 +  (a loop round, a U-turn, a needless way round); with `direct`, how far apart they really are;
 +- pad_entry: a track ending inside a pad away from the pad's centre;
-+- solid_gnd: a GND pour or plane that connects pads solid instead of with thermal reliefs.
++- solid_gnd: a GND pour or plane that connects pads solid instead of with thermal reliefs;
++- spoked_power_gnd: the exception to that, GND pads in a switching converter's power stage that
++  sit on spokes and should connect solid (power_stage.py).
 +It reads the saved board file, so save in KiCad first. The geometry below needs no pcbnew.
 +"""
 +
@@ -16146,7 +16273,8 @@ index 0000000..ce02c3b
 +NEAR_PADS = 5.0  # mm; pads this close on a branched net (a rail) are judged too
 +MAX_LISTED = 150
 +FRAME_DIST = 6.0  # mm; parts of the segment's net this close lend it their axes (a turned part)
-+KIND_ORDER = ("detour", "off_angle", "corner", "kink", "pad_entry", "solid_gnd")
++KIND_ORDER = ("detour", "off_angle", "corner", "kink", "pad_entry", "solid_gnd",
++              "spoked_power_gnd")
 +
 +Point = Tuple[float, float]
 +
@@ -16196,7 +16324,8 @@ index 0000000..ce02c3b
 +
 +def analyse(segments: Sequence[Dict[str, Any]], vias: Sequence[Dict[str, Any]],
 +            pads: Sequence[Dict[str, Any]], zones: Sequence[Dict[str, Any]] = (),
-+            pad_at: Any = None, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
++            pad_at: Any = None, params: Optional[Dict[str, Any]] = None,
++            spoked: Sequence[Dict[str, Any]] = ()) -> List[Dict[str, Any]]:
 +    """Findings for plain data.
 +
 +    segments: {net, layer, a: (x, y), b: (x, y), width, id, arc?: True, length?}, mm; an arc
@@ -16341,6 +16470,13 @@ index 0000000..ce02c3b
 +        findings.append(_finding("solid_gnd", z["net"], z["layer"], z["at"],
 +                                 "GND pour connects pads solid; use thermal reliefs (spokes) "
 +                                 "so the pads can be soldered", zone=z.get("name") or ""))
++    for s in spoked:  # power_stage.spoked
++        if want(s["net"]):
++            findings.append(_finding(
++                "spoked_power_gnd", s["net"], s["layer"], s["at"],
++                f"{s['ref']} ({s['why']}): GND pad {', '.join(s['pads'])} sits on thermal spokes; "
++                "connect it solid (edit_component padConnections, then refill_zones), the pour "
++                "itself stays thermal", ref=s["ref"], pads=s["pads"]))
 +    findings.sort(key=lambda f: (KIND_ORDER.index(f["kind"]), -f.get("extra", 0)))
 +    return findings
 +
@@ -16469,8 +16605,34 @@ index 0000000..ce02c3b
 +
 +# ---- pcbnew adapter -------------------------------------------------------------------
 +
++def pad_joins(pad: Any, zones: Sequence[Any], board: Any) -> Dict[str, str]:
++    """{layer: "solid" | "thermal" | "none"}: how the pours of its net over a pad join it. The
++    pad's own setting comes first, then its footprint's, then the zone's."""
++    import pcbnew
++
++    names = {pcbnew.ZONE_CONNECTION_FULL: "solid", pcbnew.ZONE_CONNECTION_THERMAL: "thermal",
++             pcbnew.ZONE_CONNECTION_NONE: "none"}
++    own = pad.GetLocalZoneConnection()
++    if own == pcbnew.ZONE_CONNECTION_INHERITED:
++        own = pad.GetParentFootprint().GetLocalZoneConnection()
++    tht = pad.GetAttribute() == pcbnew.PAD_ATTRIB_PTH
++    joins: Dict[str, str] = {}
++    for z in zones:
++        if z.GetNetCode() != pad.GetNetCode() or not z.Outline().Contains(pad.GetPosition()):
++            continue
++        how = z.GetPadConnection() if own == pcbnew.ZONE_CONNECTION_INHERITED else own
++        if how == pcbnew.ZONE_CONNECTION_THT_THERMAL:
++            how = pcbnew.ZONE_CONNECTION_THERMAL if tht else pcbnew.ZONE_CONNECTION_FULL
++        for layer in z.GetLayerSet().Seq():
++            if pad.IsOnLayer(layer):
++                joins[board.GetLayerName(layer)] = names.get(how, "thermal")
++    return joins
++
++
 +def check(board_path: str, params: Dict[str, Any]) -> Dict[str, Any]:
 +    import pcbnew
++
++    from commands import power_stage
 +
 +    board = pcbnew.LoadBoard(board_path)
 +    mm = pcbnew.ToMM
@@ -16486,7 +16648,16 @@ index 0000000..ce02c3b
 +                seg.update(arc=True, length=mm(t.GetLength()))
 +            segments.append(seg)
 +    pad_objs = {}
++    parts = []
++    pours = [z for z in board.Zones() if not z.GetIsRuleArea()]
 +    for fp in board.GetFootprints():
++        parts.append({"ref": fp.GetReference(), "pads": [
++            {"number": p.GetNumber(), "net": p.GetNetname(), "fn": p.GetPinFunction(),
++             "at": (mm(p.GetPosition().x), mm(p.GetPosition().y)),
++             "area": mm(p.GetSize().x) * mm(p.GetSize().y),
++             "tht": p.GetAttribute() == pcbnew.PAD_ATTRIB_PTH,
++             "joins": pad_joins(p, pours, board) if power_stage.is_gnd(p.GetNetname()) else {}}
++            for p in fp.Pads()]})
 +        for p in fp.Pads():
 +            pid = f"{fp.GetReference()}.{p.GetNumber()}.{p.m_Uuid.AsString()[:8]}"
 +            size = p.GetSize()
@@ -16517,7 +16688,7 @@ index 0000000..ce02c3b
 +                return pid
 +        return None
 +
-+    findings = analyse(segments, vias, pads, zones, pad_at, params)
++    findings = analyse(segments, vias, pads, zones, pad_at, params, power_stage.spoked(parts))
 +    counts = summary(findings)
 +    limit = int(params.get("limit") or MAX_LISTED)
 +    out = {"success": True, "board": board_path, "counts": counts, "total": len(findings),
@@ -19907,7 +20078,7 @@ index c6ac305..49e3553 100644
      # Legacy IPC command handlers (explicit ipc_* commands)
  
 diff --git a/python/schemas/tool_schemas.py b/python/schemas/tool_schemas.py
-index e739f90..812d593 100644
+index e739f90..e1a4901 100644
 --- a/python/schemas/tool_schemas.py
 +++ b/python/schemas/tool_schemas.py
 @@ -405,6 +405,31 @@ BOARD_TOOLS = [
@@ -19970,7 +20141,7 @@ index e739f90..812d593 100644
                  "footprintLibId": {
                      "type": "string",
                      "description": "Optional library:name FPID (e.g. 'MountingHole:MountingHole_3.2mm'). Defaults to MountingHole:MountingHole_<diameter>mm. A non-empty FPID is required for the footprint to be selectable in KiCad's GUI Move tool.",
-@@ -803,6 +842,12 @@ COMPONENT_TOOLS = [
+@@ -803,6 +842,18 @@ COMPONENT_TOOLS = [
                      "type": "string",
                      "description": "New footprint library:name",
                  },
@@ -19980,10 +20151,16 @@ index e739f90..812d593 100644
 +                    "description": "Pad nets: {pad number: net name}, '*' for every pad, "
 +                    "'' for no net, e.g. {'*': 'GND'} for a plated mounting hole",
 +                },
++                "padConnections": {
++                    "type": "object",
++                    "additionalProperties": {"type": "string", "enum": ["solid", "thermal", "zone"]},
++                    "description": "How pads join their net's pours: {pad number: solid | thermal "
++                    "| zone (as the pour says)}, '*' for every pad. Run refill_zones afterwards",
++                },
              },
              "required": ["reference"],
          },
-@@ -917,6 +962,10 @@ COMPONENT_TOOLS = [
+@@ -917,6 +968,10 @@ COMPONENT_TOOLS = [
                      "type": "string",
                      "description": "Alternative to padName - pad number",
                  },
@@ -19994,7 +20171,7 @@ index e739f90..812d593 100644
              },
              "required": ["reference"],
          },
-@@ -1389,11 +1438,24 @@ ROUTING_TOOLS = [
+@@ -1389,11 +1444,24 @@ ROUTING_TOOLS = [
      {
          "name": "route_trace",
          "title": "Route PCB Trace",
@@ -20021,7 +20198,7 @@ index e739f90..812d593 100644
                  "layer": {
                      "type": "string",
                      "description": "Layer to route on (e.g., F.Cu, B.Cu)",
-@@ -1401,22 +1463,55 @@ ROUTING_TOOLS = [
+@@ -1401,22 +1469,55 @@ ROUTING_TOOLS = [
                  },
                  "width": {
                      "type": "number",
@@ -20049,7 +20226,8 @@ index e739f90..812d593 100644
 +                    "description": "Default true; false keeps exact straight segments",
 +                },
 +                "maxChamfer": {"type": "number", "description": "Largest chamfer in mm (default 1)"},
-+            },
+             },
+-            "required": ["points", "width"],
 +            "required": [],
 +        },
 +    },
@@ -20075,13 +20253,12 @@ index e739f90..812d593 100644
 +                "viaSize": {"type": "number", "description": "Via diameter in mm (default: the board's)"},
 +                "viaDrill": {"type": "number", "description": "Via drill in mm (default: the board's)"},
 +                "snap45": {"type": "boolean", "description": "Default true; false keeps exact segments"},
-             },
--            "required": ["points", "width"],
++            },
 +            "required": ["fromRef", "fromPad", "toRef", "toPad"],
          },
      },
      {
-@@ -1558,6 +1653,61 @@ ROUTING_TOOLS = [
+@@ -1558,6 +1659,61 @@ ROUTING_TOOLS = [
              },
          },
      },
@@ -20143,7 +20320,7 @@ index e739f90..812d593 100644
      {
          "name": "add_gnd_stitching_vias",
          "title": "Add GND Stitching Vias",
-@@ -2090,31 +2240,66 @@ DESIGN_RULE_TOOLS = [
+@@ -2090,31 +2246,66 @@ DESIGN_RULE_TOOLS = [
      {
          "name": "set_design_rules",
          "title": "Set Design Rules",
@@ -20230,7 +20407,7 @@ index e739f90..812d593 100644
                  },
              },
          },
-@@ -2122,8 +2307,19 @@ DESIGN_RULE_TOOLS = [
+@@ -2122,8 +2313,19 @@ DESIGN_RULE_TOOLS = [
      {
          "name": "get_design_rules",
          "title": "Get Current Design Rules",
@@ -20252,7 +20429,7 @@ index e739f90..812d593 100644
      },
      {
          "name": "run_drc",
-@@ -2875,13 +3071,21 @@ SCHEMATIC_TOOLS = [
+@@ -2875,13 +3077,21 @@ SCHEMATIC_TOOLS = [
      {
          "name": "get_elements_in_region",
          "title": "Get Elements in Region",
@@ -20276,7 +20453,7 @@ index e739f90..812d593 100644
                  },
                  "x1": {
                      "type": "number",
-@@ -2900,7 +3104,7 @@ SCHEMATIC_TOOLS = [
+@@ -2900,7 +3110,7 @@ SCHEMATIC_TOOLS = [
                      "description": "Bottom Y coordinate of the region in mm",
                  },
              },
@@ -21711,15 +21888,15 @@ index 2738ebc..e982c9a 100644
  
        if (result.success) {
 diff --git a/src/tools/component.ts b/src/tools/component.ts
-index d3737bc..605818d 100644
+index d3737bc..f7e15ea 100644
 --- a/src/tools/component.ts
 +++ b/src/tools/component.ts
-@@ -212,20 +212,27 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
+@@ -212,20 +212,34 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
    // ------------------------------------------------------
    server.tool(
      "edit_component",
 -    "Edit properties of an existing PCB component (reference, value, footprint).",
-+    "Edit properties of an existing PCB component (reference, value, footprint, pad nets).",
++    "Edit properties of an existing PCB component (reference, value, footprint, pad nets, how pads join pours).",
      {
        reference: z.string().describe("Reference designator of the component (e.g., 'R5')"),
        newReference: z.string().optional().describe("Optional new reference designator"),
@@ -21731,9 +21908,15 @@ index d3737bc..605818d 100644
 +        .describe(
 +          "Optional pad nets: {pad number: net name}, '*' for every pad, '' for no net, e.g. {'*': 'GND'} for a plated mounting hole. The net is created if the board has none of that name. Non-plated (NPTH) pads are skipped. Update PCB from Schematic (F8) may reset the nets of footprints that have a symbol.",
 +        ),
++      padConnections: z
++        .record(z.string(), z.enum(["solid", "thermal", "zone"]))
++        .optional()
++        .describe(
++          "Optional: how pads join the pours of their net, {pad number: 'solid' | 'thermal' | 'zone' (as the pour says)}, '*' for every pad. For a pad that differs from its pour, e.g. {'9': 'solid'} for a converter IC's exposed pad on a GND pour with thermal reliefs. Pads and thermal vias sharing a number change together. Run refill_zones after the last one.",
++        ),
      },
 -    async ({ reference, newReference, value, footprint }) => {
-+    async ({ reference, newReference, value, footprint, padNets }) => {
++    async ({ reference, newReference, value, footprint, padNets, padConnections }) => {
        logger.debug(`Editing component: ${reference}`);
        const result = await callKicadScript("edit_component", {
          reference,
@@ -21741,10 +21924,11 @@ index d3737bc..605818d 100644
          value,
          footprint,
 +        padNets,
++        padConnections,
        });
  
        return {
-@@ -561,10 +568,33 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
+@@ -561,10 +575,33 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
      "Return the exact XY position of a specific pad on a PCB component. Use this before routing to get accurate start/end coordinates.",
      {
        reference: z.string().describe("Component reference designator (e.g., 'U1')"),
@@ -21780,7 +21964,7 @@ index d3737bc..605818d 100644
        logger.debug(`Getting pad position for ${reference} pad ${pad}`);
        const result = await callKicadScript("get_pad_position", {
          reference,
-@@ -803,6 +833,58 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
+@@ -803,6 +840,58 @@ export function registerComponentTools(server: McpServer, callKicadScript: Comma
      },
    );
  
@@ -21993,7 +22177,7 @@ index 94dffc6..9a22919 100644
 +  );
  }
 diff --git a/src/tools/design-rules.ts b/src/tools/design-rules.ts
-index 41895ce..b5f5375 100644
+index 41895ce..868251d 100644
 --- a/src/tools/design-rules.ts
 +++ b/src/tools/design-rules.ts
 @@ -26,28 +26,72 @@ export function registerDesignRuleTools(server: McpServer, callKicadScript: Comm
@@ -22118,7 +22302,7 @@ index 41895ce..b5f5375 100644
 +  // ------------------------------------------------------
 +  server.tool(
 +    "check_routing",
-+    "Check how the tracks are drawn, the way a reviewer looks at them close up; DRC passes all of these. Reports: off_angle (a segment not at 0, 45 or 90 degrees), corner (a bend sharper than 45 degrees: 90-degree corners), kink (a short S-shaped jog between two bends), detour (two pads of a net joined by much more track than the distance between them: a loop round, a U-turn, two same-net pads side by side joined the long way; connect them directly), pad_entry (a track ending inside a pad away from its centre) and solid_gnd (a GND pour connecting pads solid instead of with thermal reliefs). Each finding has the net, layer, position and a kicad:at= link. Reads the saved board, so save first. Run it after routing by hand and in every review, and fix what it lists.",
++    "Check how the tracks are drawn, the way a reviewer looks at them close up; DRC passes all of these. Reports: off_angle (a segment not at 0, 45 or 90 degrees), corner (a bend sharper than 45 degrees: 90-degree corners), kink (a short S-shaped jog between two bends), detour (two pads of a net joined by much more track than the distance between them: a loop round, a U-turn, two same-net pads side by side joined the long way; connect them directly), pad_entry (a track ending inside a pad away from its centre), solid_gnd (a GND pour connecting pads solid instead of with thermal reliefs) and spoked_power_gnd (the exception: the GND pads of a switching converter's IC and of its input and output capacitors sit on spokes; connect them solid with edit_component padConnections). Each finding has the net, layer, position and a kicad:at= link. Reads the saved board, so save first. Run it after routing by hand and in every review, and fix what it lists.",
 +    {
 +      boardPath: z.string().optional().describe("Path to .kicad_pcb file (default: current board)"),
 +      nets: z.array(z.string()).optional().describe("Only these nets (default: all)"),
@@ -23874,10 +24058,10 @@ index 0000000..3b62dee
 +    assert [Path(s).name for s in sheets] == ["top.kicad_sch", "mcu.kicad_sch"]
 diff --git a/tests/test_powerlab_pad_nets.py b/tests/test_powerlab_pad_nets.py
 new file mode 100644
-index 0000000..04dc2b6
+index 0000000..e7fde0a
 --- /dev/null
 +++ b/tests/test_powerlab_pad_nets.py
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,135 @@
 +"""PowerLab patch: edit_component sets pad nets (padNets), e.g. a mounting hole on GND.
 +
 +No tool could set the net of a pad already on the board, so plated mounting holes placed
@@ -23989,6 +24173,30 @@ index 0000000..04dc2b6
 +    from kicad_interface import KiCADInterface
 +
 +    assert "edit_component" in KiCADInterface.LIVE_VIA_FILE_COMMANDS
++
++
++def test_pad_connections_set_one_pad_against_its_pour():
++    pads = [_pad("1"), _pad("9"), _pad("9"), _pad("", NPTH)]
++    cmd, _board = _commands(pads)
++
++    result = cmd.edit_component({"reference": "U1", "padConnections": {"9": "solid"}})
++
++    assert result["success"] is True
++    pads[0].SetLocalZoneConnection.assert_not_called()
++    for pad in pads[1:3]:  # the exposed pad and the thermal via under it share a number
++        pad.SetLocalZoneConnection.assert_called_once_with(_pcbnew_stub.ZONE_CONNECTION_FULL)
++    pads[3].SetLocalZoneConnection.assert_not_called()
++    assert "refill_zones" in result["message"]
++
++
++def test_a_wrong_connection_or_pad_changes_nothing():
++    pads = [_pad("1")]
++    cmd, _board = _commands(pads)
++
++    for wrong in ({"1": "full"}, {"7": "solid"}):
++        result = cmd.edit_component({"reference": "U1", "value": "X", "padConnections": wrong})
++        assert result["success"] is False
++    pads[0].SetLocalZoneConnection.assert_not_called()
 diff --git a/tests/test_saved_board_path.py b/tests/test_saved_board_path.py
 new file mode 100644
 index 0000000..9aad7a8
