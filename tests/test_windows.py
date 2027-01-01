@@ -2,6 +2,7 @@
 
 import os
 import sys
+import types
 import unittest
 from unittest import mock
 
@@ -61,9 +62,13 @@ class ClosingKiCad(unittest.TestCase):
         source = sources.KiCadSource.__new__(sources.KiCadSource)
         source.pid, source.down_until, source.answered, source.kicad = KICAD, 0.0, True, object()
         source.connect = mock.Mock()
-        patch = mock.patch.object(sources.kicad_window, "has_window", side_effect=windows)
-        patch.start()
-        self.addCleanup(patch.stop)
+        errors = types.SimpleNamespace(ApiError=type("ApiError", (Exception,), {}))
+        for patch in (mock.patch.object(sources.kicad_window, "has_window", side_effect=windows),
+                      # GitHub's runners have no kipy
+                      mock.patch.dict(sys.modules, {"kipy": types.SimpleNamespace(errors=errors),
+                                                    "kipy.errors": errors})):
+            patch.start()
+            self.addCleanup(patch.stop)
         return source
 
     def test_a_kicad_without_windows_is_not_asked(self):
