@@ -238,6 +238,7 @@
  "Sonnet": "Sonnet",
  "Haiku": "Haiku",
  "Fable": "Fable",
+ "Attach the panel to KiCad's window": "패널을 KiCad 창에 붙이기",
  "Keep the panel above other windows": "패널을 다른 창 위에 유지",
  "KiCad isn't answering right now. Sending as soon as it does…": "KiCad가 지금 응답하지 않습니다. 응답하는 즉시 보냅니다…",
  "Install the GitHub CLI (gh) with your system's package manager (see https://cli.github.com), then press Check again.": "시스템의 패키지 관리자로 GitHub CLI(gh)를 설치한 다음(https://cli.github.com 참조) 다시 확인을 누르십시오.",

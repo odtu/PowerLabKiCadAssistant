@@ -238,6 +238,7 @@
  "Sonnet": "Sonnet",
  "Haiku": "Haiku",
  "Fable": "Fable",
+ "Attach the panel to KiCad's window": "將面板附著到 KiCad 視窗",
  "Keep the panel above other windows": "讓面板保持在其他視窗之上",
  "KiCad isn't answering right now. Sending as soon as it does…": "KiCad 暫時沒有回應。一旦回應就會傳送…",
  "Install the GitHub CLI (gh) with your system's package manager (see https://cli.github.com), then press Check again.": "請使用系統的套件管理員安裝 GitHub CLI (gh)（參見 https://cli.github.com），然後按「重新檢查」。",

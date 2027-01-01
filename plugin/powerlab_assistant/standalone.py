@@ -88,6 +88,7 @@ def main():
 
     def close_panel(pid):
         panel = panels.pop(pid)
+        panel.conceal()
         panel.save_chat()
         if panel.proc:
             panel.proc.terminate()
@@ -97,6 +98,7 @@ def main():
 
     def quit_panel():
         for panel in panels.values():
+            panel.conceal()  # a docked panel gives KiCad's window its size back
             panel.save_chat()
             if panel.proc:
                 panel.proc.terminate()
@@ -108,7 +110,7 @@ def main():
         if not panel:
             open_panel(editor, pid)
         elif panel.IsShown():
-            panel.Hide()
+            panel.conceal()
         else:
             panel.source.editor = editor  # the button's editor, until the user clicks into the other one
             panel.present()
